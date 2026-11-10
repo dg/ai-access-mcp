@@ -33,11 +33,19 @@ $parseRoots = static function (string $variable): array {
 	return $roots;
 };
 
+$parseKeyFile = static function (string $variable): string {
+	$file = trim((string) getenv($variable));
+	if ($file !== '' && (!is_file($file) || !is_readable($file))) {
+		fwrite(STDERR, "[ai-access] WARNING: $variable names '$file', which is not a readable file.\n");
+	}
+	return $file;
+};
+
 $readKey = static fn(string $file): string => trim((string) @file_get_contents($file)) // @ - an unreadable file is reported below
 	?: throw new ToolCallException("Cannot read the API key from '$file'.");
 
-$openAiKeyFile = trim((string) getenv('OPENAI_API_KEY_FILE'));
-$geminiKeyFile = trim((string) getenv('GEMINI_API_KEY_FILE'));
+$openAiKeyFile = $parseKeyFile('OPENAI_API_KEY_FILE');
+$geminiKeyFile = $parseKeyFile('GEMINI_API_KEY_FILE');
 $imageModel = trim((string) getenv('AI_ACCESS_IMAGE_MODEL')) ?: 'gpt-image-2';
 $textModel = trim((string) getenv('AI_ACCESS_TEXT_MODEL')) ?: 'gemini-3.8-flash';
 
