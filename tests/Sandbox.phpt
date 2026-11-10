@@ -49,6 +49,16 @@ test('reading needs an existing file and an absolute path', function () use ($sa
 });
 
 
+test('reading is refused for a file over 50 MB', function () use ($sandbox, $dir) {
+	new SplFileObject("$dir/libs/large.bin", 'w')->ftruncate(50_000_001);
+	Assert::exception(
+		fn() => $sandbox->resolveReadable("$dir/libs/large.bin"),
+		InvalidArgumentException::class,
+		"File '%a%large.bin' is larger than 50 MB.",
+	);
+});
+
+
 test('writing under a write root, also into directories that do not exist yet', function () use ($sandbox, $dir) {
 	Assert::same("$dir/docs/out.texy", $sandbox->resolveWritable("$dir/docs/out.texy"));
 	Assert::same("$dir/docs/a/b/out.png", $sandbox->resolveWritable("$dir/docs/a/b/out.png"));

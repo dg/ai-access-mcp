@@ -11,6 +11,9 @@ use const PHP_OS_FAMILY;
  */
 final readonly class Sandbox
 {
+	/** bytes, a larger file would exhaust the memory of the process before a provider refused it */
+	private const MaxFileSize = 50_000_000;
+
 	/** @var list<string> */
 	private array $readRoots;
 
@@ -50,6 +53,8 @@ final readonly class Sandbox
 		$real = strtr($real, '\\', '/');
 		if (!$this->isAllowed($real, $this->readRoots)) {
 			throw new \InvalidArgumentException("Reading '$path' is not allowed. Readable roots: " . implode(', ', $this->readRoots) . '.');
+		} elseif (filesize($real) > self::MaxFileSize) {
+			throw new \InvalidArgumentException("File '$path' is larger than " . self::MaxFileSize / 1_000_000 . ' MB.');
 		}
 		return $real;
 	}
