@@ -91,8 +91,16 @@ test('a root must be an existing directory', function () use ($dir) {
 
 test('nothing is allowed without roots', function () use ($dir) {
 	$sandbox = new Sandbox([], []);
-	Assert::exception(fn() => $sandbox->resolveReadable("$dir/docs/page.texy"), InvalidArgumentException::class, '%a%not allowed%a%');
-	Assert::exception(fn() => $sandbox->resolveWritable("$dir/docs/out.texy"), InvalidArgumentException::class, '%a%not allowed%a%');
+	Assert::exception(
+		fn() => $sandbox->resolveReadable("$dir/docs/page.texy"),
+		InvalidArgumentException::class,
+		"Reading '%a%' is not allowed. No readable roots are configured.",
+	);
+	Assert::exception(
+		fn() => $sandbox->resolveWritable("$dir/docs/out.texy"),
+		InvalidArgumentException::class,
+		"Writing '%a%' is not allowed. No writable roots are configured.",
+	);
 });
 
 

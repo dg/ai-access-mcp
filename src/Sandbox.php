@@ -52,7 +52,7 @@ final readonly class Sandbox
 
 		$real = strtr($real, '\\', '/');
 		if (!$this->isAllowed($real, $this->readRoots)) {
-			throw new \InvalidArgumentException("Reading '$path' is not allowed. Readable roots: " . implode(', ', $this->readRoots) . '.');
+			throw new \InvalidArgumentException("Reading '$path' is not allowed. " . self::describeRoots('readable', $this->readRoots));
 		} elseif (filesize($real) > self::MaxFileSize) {
 			throw new \InvalidArgumentException("File '$path' is larger than " . self::MaxFileSize / 1_000_000 . ' MB.');
 		}
@@ -81,7 +81,7 @@ final readonly class Sandbox
 		$resolved = rtrim(strtr((string) realpath($dir), '\\', '/'), '/') . '/' . implode('/', $missing);
 
 		if (!$this->isAllowed($resolved, $this->writeRoots)) {
-			throw new \InvalidArgumentException("Writing '$path' is not allowed. Writable roots: " . implode(', ', $this->writeRoots) . '.');
+			throw new \InvalidArgumentException("Writing '$path' is not allowed. " . self::describeRoots('writable', $this->writeRoots));
 		}
 		return $resolved;
 	}
@@ -102,6 +102,17 @@ final readonly class Sandbox
 			}
 		}
 		return array_any($roots, fn($root) => self::isWithin($path, self::normalize($root)));
+	}
+
+
+	/**
+	 * @param  list<string>  $roots
+	 */
+	private static function describeRoots(string $kind, array $roots): string
+	{
+		return $roots
+			? ucfirst($kind) . ' roots: ' . implode(', ', $roots) . '.'
+			: "No $kind roots are configured.";
 	}
 
 
