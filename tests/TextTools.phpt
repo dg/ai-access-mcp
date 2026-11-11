@@ -33,7 +33,7 @@ test('generate_text says what it costs and how files reach the model', function 
 test('schema', function () use ($tools) {
 	$schema = json_decode((string) json_encode($tools['generate_text']->tool->inputSchema), associative: true);
 	Assert::same(['prompt'], $schema['required']);
-	Assert::same(['none', 'low', 'medium', 'high'], $schema['properties']['effort']['enum']);
+	Assert::same(['none', 'low', 'medium', 'high', null], $schema['properties']['effort']['enum']);
 	Assert::same('array', $schema['properties']['files']['type']);
 	Assert::same('array', $schema['properties']['context']['type']);
 });

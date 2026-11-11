@@ -52,7 +52,7 @@ final readonly class TextTools
 		string $prompt,
 		?string $instructions = null,
 		?string $model = null,
-		#[Schema(enum: ['none', 'low', 'medium', 'high'])]
+		#[Schema(enum: ['none', 'low', 'medium', 'high', null])]
 		?string $effort = null,
 		#[Schema(minimum: 1)]
 		?int $maxOutputTokens = null,

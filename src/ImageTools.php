@@ -54,9 +54,9 @@ final readonly class ImageTools
 		array $referenceImages = [],
 		#[Schema(pattern: '^\d+x\d+$')]
 		?string $size = null,
-		#[Schema(enum: ['low', 'medium', 'high'])]
+		#[Schema(enum: ['low', 'medium', 'high', null])]
 		?string $quality = null,
-		#[Schema(enum: ['transparent', 'opaque'])]
+		#[Schema(enum: ['transparent', 'opaque', null])]
 		?string $background = null,
 		?string $model = null,
 	): array

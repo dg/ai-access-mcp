@@ -30,8 +30,8 @@ test('generate_image is discovered with its annotations', function () use ($tool
 test('schema', function () use ($tools) {
 	$schema = json_decode((string) json_encode($tools['generate_image']->tool->inputSchema), associative: true);
 	Assert::same(['prompt', 'path'], $schema['required']);
-	Assert::same(['low', 'medium', 'high'], $schema['properties']['quality']['enum']);
-	Assert::same(['transparent', 'opaque'], $schema['properties']['background']['enum']);
+	Assert::same(['low', 'medium', 'high', null], $schema['properties']['quality']['enum']);
+	Assert::same(['transparent', 'opaque', null], $schema['properties']['background']['enum']);
 	Assert::same('array', $schema['properties']['referenceImages']['type']);
 	Assert::same(16, $schema['properties']['referenceImages']['maxItems']);
 	Assert::same('^\d+x\d+$', $schema['properties']['size']['pattern']);
