@@ -167,8 +167,8 @@ generate_image: Generate an Image
 | `path`            | Absolute path of a new file ending in `.png`, `.jpg` or `.webp`, which also decides the format |
 | `referenceImages` | Images to edit or to work from, at most 16 |
 | `size`            | `WIDTHxHEIGHT`, for example `1536x1024` |
-| `quality`         | `low`, `medium`, `high` or `auto`; the price grows with it |
-| `background`      | `transparent`, `opaque` or `auto` |
+| `quality`         | `low`, `medium` or `high`; the price grows with it |
+| `background`      | `transparent` or `opaque` |
 | `model`           | A model id starting with `gpt-image-` |
 
 Beside the image the server writes the prompt to a `.txt` file of the same name, so you always know what an
