@@ -100,7 +100,7 @@ $instructions = implode("\n\n", [
 ]);
 
 $builder = Server::builder()
-	->setServerInfo('ai-access', '0.1.0', 'Hands work over to other AI models')
+	->setServerInfo('ai-access', '1.0.1', 'Hands work over to other AI models')
 	// a stdio session lasts as long as the process, the idle run loop would expire it after an hour
 	->setSession(new InMemorySessionStore(ttl: PHP_INT_MAX))
 	// the heredocs of the tools keep the line endings of the checkout, which an editor may change
