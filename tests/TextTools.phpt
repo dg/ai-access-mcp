@@ -1,6 +1,11 @@
 <?php declare(strict_types=1);
 
+use AIAccess\Http;
+use AIAccess\Mcp\{ContextCache, CostMeter, Sandbox, TextGenerator, TextTools};
+use AIAccess\Provider\Gemini;
+use Mcp\Schema\Content\TextContent;
 use Mcp\Server\Capability\Discovery\Discoverer;
+use Mcp\Server\Capability\Formatter\ToolResultFormatter;
 use Tester\Assert;
 
 require __DIR__ . '/bootstrap.php';
@@ -36,4 +41,41 @@ test('schema', function () use ($tools) {
 	Assert::same(['none', 'low', 'medium', 'high', null], $schema['properties']['effort']['enum']);
 	Assert::same('array', $schema['properties']['files']['type']);
 	Assert::same('array', $schema['properties']['context']['type']);
+});
+
+
+function createTextTools(string $answer, string $dir): TextTools
+{
+	$http = new FakeHttp([new Http\Response(200, [], [
+		'candidates' => [['content' => ['parts' => [['text' => $answer]], 'role' => 'model'], 'finishReason' => 'STOP']],
+	])]);
+	return new TextTools(new TextGenerator(
+		['gemini-' => static fn() => new Gemini\Client('key', $http)],
+		new Sandbox([], [$dir]),
+		new CostMeter([]),
+		new ContextCache,
+		'gemini-x',
+	));
+}
+
+
+test('the result is a description followed by the answer as it is', function () {
+	$answer = "## Title\n\nA \"quoted\" line";
+	$content = (new ToolResultFormatter)->format(createTextTools($answer, getTempDir())->generateText('x'));
+	Assert::count(2, $content);
+	Assert::type(TextContent::class, $content[0]);
+	Assert::contains('"conversation"', $content[0]->text);
+	Assert::notContains('Title', $content[0]->text);
+	Assert::type(TextContent::class, $content[1]);
+	Assert::same($answer, $content[1]->text);
+});
+
+
+test('an answer written to a file leaves only the description', function () {
+	$dir = getTempDir();
+	$content = (new ToolResultFormatter)->format(createTextTools('hello', $dir)->generateText('x', outputFile: "$dir/answer.md"));
+	Assert::count(1, $content);
+	Assert::type(TextContent::class, $content[0]);
+	Assert::contains('"outputFile"', $content[0]->text);
+	Assert::notContains('hello', $content[0]->text);
 });

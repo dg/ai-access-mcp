@@ -2,6 +2,7 @@
 
 namespace AIAccess\Mcp;
 
+use Mcp\Schema\Content\TextContent;
 use Mcp\Schema\ToolAnnotations;
 use Mcp\Server\Capability\Attribute\{McpTool, Schema};
 
@@ -41,7 +42,7 @@ final readonly class TextTools
 	 * @param ?array<string, mixed> $responseSchema  JSON Schema of the answer
 	 * @param ?string $outputFile  Absolute path of a new file for the answer, which then does not come back in the result
 	 * @param ?string $conversation  The `conversation` of an earlier result, to continue it
-	 * @return array<string, mixed>
+	 * @return array<mixed>
 	 */
 	#[McpTool(
 		name: 'generate_text',
@@ -63,7 +64,7 @@ final readonly class TextTools
 		?string $conversation = null,
 	): array
 	{
-		return $this->generator->generate(
+		$result = $this->generator->generate(
 			$prompt,
 			$instructions,
 			$model,
@@ -75,5 +76,10 @@ final readonly class TextTools
 			$outputFile,
 			$conversation,
 		);
+		$text = $result['text'] ?? null;
+		unset($result['text']);
+		return $text === null
+			? $result
+			: [$result, new TextContent($text)];
 	}
 }
