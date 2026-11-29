@@ -14,10 +14,10 @@ use AIAccess\Mcp\{
 	ContextCache, CostMeter, ImageGenerator, ImageTools, McpToolCallGuard, Sandbox, TextGenerator, TextTools,
 };
 use AIAccess\Provider\{Gemini, OpenAI};
-use Mcp\Capability\Registry\{Container, ReferenceHandler};
-use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ServerCapabilities;
-use Mcp\Server;
+use Mcp\Server\Capability\Registry\{Container, ReferenceHandler};
+use Mcp\Server\Exception\ToolCallException;
+use Mcp\Server\Server;
 use Mcp\Server\Session\InMemorySessionStore;
 use Mcp\Server\Transport\StdioTransport;
 
@@ -105,14 +105,4 @@ if ($toolFiles) {
 	$builder->setDiscovery(__DIR__ . '/src', ['.'], namePatterns: $toolFiles);
 }
 
-// fgets() on a pipe silent for about 13.5 hours reports a false EOF on Windows, which would end the server
-$builder->build()->run(new class extends StdioTransport {
-	protected function processInput(): void
-	{
-		$read = [STDIN];
-		$write = $except = null;
-		if (stream_select($read, $write, $except, 0, 50000) > 0) {
-			parent::processInput();
-		}
-	}
-});
+$builder->build()->run(new StdioTransport);

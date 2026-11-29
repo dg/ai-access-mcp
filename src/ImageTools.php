@@ -2,9 +2,9 @@
 
 namespace AIAccess\Mcp;
 
-use Mcp\Capability\Attribute\{McpTool, Schema};
 use Mcp\Schema\Content\ImageContent;
 use Mcp\Schema\ToolAnnotations;
+use Mcp\Server\Capability\Attribute\{McpTool, Schema};
 
 
 final readonly class ImageTools

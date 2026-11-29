@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-use Mcp\Capability\Discovery\Discoverer;
+use Mcp\Server\Capability\Discovery\Discoverer;
 use Tester\Assert;
 
 require __DIR__ . '/bootstrap.php';

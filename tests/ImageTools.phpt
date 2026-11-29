@@ -3,9 +3,9 @@
 use AIAccess\Http;
 use AIAccess\Mcp\{CostMeter, ImageGenerator, ImageTools, Sandbox};
 use AIAccess\Provider\OpenAI;
-use Mcp\Capability\Discovery\Discoverer;
-use Mcp\Capability\Formatter\ToolResultFormatter;
 use Mcp\Schema\Content\{ImageContent, TextContent};
+use Mcp\Server\Capability\Discovery\Discoverer;
+use Mcp\Server\Capability\Formatter\ToolResultFormatter;
 use Tester\Assert;
 
 require __DIR__ . '/bootstrap.php';
