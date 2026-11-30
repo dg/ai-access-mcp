@@ -62,19 +62,25 @@ or both.
 Configuration
 =============
 
-The server is configured by environment variables. The keys are not written into the configuration: each
-one is a path to a file holding the key, so the configuration can be shared or committed.
+The server is configured by environment variables. The keys are not written into the configuration: it names
+the file holding each key, so it can be shared or committed.
 
 | Variable                | Meaning |
 |-------------------------|---------|
 | `GEMINI_API_KEY_FILE`   | File with the Gemini key; enables `generate_text` with Gemini models |
 | `OPENAI_API_KEY_FILE`   | File with the OpenAI key; enables `generate_image` and `generate_text` with GPT models |
+| `GEMINI_API_KEY`        | The Gemini key itself, instead of the file |
+| `OPENAI_API_KEY`        | The OpenAI key itself, instead of the file |
 | `AI_ACCESS_READ_ROOTS`  | Directories the tools may read, separated by `;` on Windows and `:` elsewhere |
 | `AI_ACCESS_WRITE_ROOTS` | Directories the tools may write; they are readable as well |
 | `AI_ACCESS_TEXT_MODEL`  | Default model of `generate_text`, `gemini-3.8-flash` when unset |
 | `AI_ACCESS_IMAGE_MODEL` | Default model of `generate_image`, `gpt-image-2` when unset |
 
 A tool appears only when its provider has a key. Nothing may be read or written until you set the roots.
+
+The variables holding the key itself are meant for a launcher that takes the key from a keychain or a secret
+manager and starts the server with it; do not write a key into the configuration. The server removes them from
+its environment as soon as it has read them.
 
 The configuration for Claude Code, in the file `.mcp.json` of a project, or added for all projects with
 `claude mcp add --scope user`:

@@ -24,7 +24,7 @@ It describes an MCP server over the library [AI Access](https://ai-access.deegee
 - `src/CostMeter.php` and `prices.neon` – the cost of a call and the sum for the process. **Update the price list when a provider changes its prices or a new model is used**; a dated snapshot id (`model-YYYY-MM-DD`) is priced as the undated model unless it has an entry of its own, and a model missing there reports its cost as unknown.
 - `src/McpToolCallGuard.php` – converts everything a tool throws into a `ToolCallException` (a result with `isError`).
 
-**Environment**: `GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE`, `AI_ACCESS_TEXT_MODEL` (default `gemini-3.8-flash`), `AI_ACCESS_IMAGE_MODEL` (default `gpt-image-2`), `AI_ACCESS_READ_ROOTS` and `AI_ACCESS_WRITE_ROOTS` (directories separated by `PATH_SEPARATOR`). The directory of a key file is always denied.
+**Environment**: `GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE` (or the key itself in `GEMINI_API_KEY`, `OPENAI_API_KEY`), `AI_ACCESS_TEXT_MODEL` (default `gemini-3.8-flash`), `AI_ACCESS_IMAGE_MODEL` (default `gpt-image-2`), `AI_ACCESS_READ_ROOTS` and `AI_ACCESS_WRITE_ROOTS` (directories separated by `PATH_SEPARATOR`). The directory of a key file is always denied.
 
 Smoke test over stdio, without any paid call:
 
@@ -35,7 +35,7 @@ printf '%s\n%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"prot
 ## Agreed design
 
 - **Two tools, the model is a parameter**: `generate_text` (Gemini by default, or OpenAI) and `generate_image` (OpenAI). The provider follows from the model id; a model or a parameter the chosen provider does not support is an error, never silently ignored. No embeddings, no batch.
-- **A provider is active when its key file is configured** (`GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE`); a tool with no active provider is not registered at all. Keys never appear in the configuration itself.
+- **A provider is active when its key is configured**, as a file (`GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE`) or as the key itself in the environment (`GEMINI_API_KEY`, `OPENAI_API_KEY`); a tool with no active provider is not registered at all. The key itself is for a launcher that takes it from a keychain, and the server removes it from its environment once read; a key is never written into the configuration.
 - **Every client runs its own server process**, so the server keeps no state shared between processes: no archive, no journal, no budget across sessions. The result of a call goes to a path the caller names.
 - **Files are read and written only under configured roots**, one list for reading and one for writing; nothing is allowed when a list is unset, and key files and `.env` never are.
 - **An output file is never overwritten.** The name is checked and reserved before the paid call, so a collision costs nothing, and the content is written through a temporary file and a rename.

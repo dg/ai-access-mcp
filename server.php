@@ -33,37 +33,53 @@ $parseRoots = static function (string $variable): array {
 	return $roots;
 };
 
-$parseKeyFile = static function (string $variable): string {
-	$file = trim((string) getenv($variable));
-	if ($file !== '' && (!is_file($file) || !is_readable($file))) {
-		fwrite(STDERR, "[ai-access] WARNING: $variable names '$file', which is not a readable file.\n");
+$keyFiles = [];
+
+// the key is in the variable itself, or in the file that {$variable}_FILE names
+$parseKey = static function (string $variable) use (&$keyFiles): ?Closure {
+	$file = trim((string) getenv($variable . '_FILE'));
+	if ($file !== '') {
+		$keyFiles[] = $file;
 	}
-	return $file;
+
+	$key = trim((string) getenv($variable));
+	if ($key !== '') {
+		// processes started from here must not inherit the key
+		putenv($variable);
+		unset($_SERVER[$variable], $_ENV[$variable]);
+		return static fn(): string => $key;
+
+	} elseif ($file === '') {
+		return null;
+
+	} elseif (!is_file($file) || !is_readable($file)) {
+		fwrite(STDERR, "[ai-access] WARNING: {$variable}_FILE names '$file', which is not a readable file.\n");
+	}
+
+	return static fn(): string => trim((string) @file_get_contents($file)) // @ - an unreadable file is reported below
+		?: throw new ToolCallException("Cannot read the API key from '$file'.");
 };
 
-$readKey = static fn(string $file): string => trim((string) @file_get_contents($file)) // @ - an unreadable file is reported below
-	?: throw new ToolCallException("Cannot read the API key from '$file'.");
-
-$openAiKeyFile = $parseKeyFile('OPENAI_API_KEY_FILE');
-$geminiKeyFile = $parseKeyFile('GEMINI_API_KEY_FILE');
+$openAiKey = $parseKey('OPENAI_API_KEY');
+$geminiKey = $parseKey('GEMINI_API_KEY');
 $imageModel = trim((string) getenv('AI_ACCESS_IMAGE_MODEL')) ?: 'gpt-image-2';
 $textModel = trim((string) getenv('AI_ACCESS_TEXT_MODEL')) ?: 'gemini-3.8-flash';
 
 $sandbox = new Sandbox(
 	$parseRoots('AI_ACCESS_READ_ROOTS'),
 	$parseRoots('AI_ACCESS_WRITE_ROOTS'),
-	array_values(array_map(dirname(...), array_filter([$openAiKeyFile, $geminiKeyFile]))),
+	array_map(dirname(...), $keyFiles),
 );
 
 $meter = CostMeter::fromFile(__DIR__ . '/prices.neon');
 $container = new Container;
 $toolFiles = $toolInstructions = [];
 
-if ($openAiKeyFile !== '') {
+if ($openAiKey) {
 	// high quality with reference images legitimately runs for minutes
 	$http = new RetryClient((new CurlClient)->setOptions(requestTimeout: 600), maxAttempts: 2);
 	$container->set(ImageTools::class, new ImageTools(new ImageGenerator(
-		static fn() => new OpenAI\Client($readKey($openAiKeyFile), $http),
+		static fn() => new OpenAI\Client($openAiKey(), $http),
 		$sandbox,
 		$meter,
 		$imageModel,
@@ -74,8 +90,8 @@ if ($openAiKeyFile !== '') {
 
 $textHttp = new RetryClient((new CurlClient)->setOptions(requestTimeout: 1200), maxAttempts: 2);
 $textProviders = array_filter([
-	'gemini-' => $geminiKeyFile === '' ? null : static fn() => new Gemini\Client($readKey($geminiKeyFile), $textHttp),
-	'gpt-' => $openAiKeyFile === '' ? null : static fn() => new OpenAI\Client($readKey($openAiKeyFile), $textHttp),
+	'gemini-' => $geminiKey ? static fn() => new Gemini\Client($geminiKey(), $textHttp) : null,
+	'gpt-' => $openAiKey ? static fn() => new OpenAI\Client($openAiKey(), $textHttp) : null,
 ]);
 
 if ($textProviders) {
