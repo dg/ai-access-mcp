@@ -77,7 +77,10 @@ file_put_contents("$dir/keys/gemini.txt", "fake-key\n");
 
 
 test('the key itself in a variable activates the provider', function () {
-	Assert::same([['generate_image', 'generate_text'], ''], listTools(['OPENAI_API_KEY' => 'fake-key']));
+	Assert::same(
+		[['generate_image', 'generate_text', 'get_image_batch', 'submit_image_batch'], ''],
+		listTools(['OPENAI_API_KEY' => 'fake-key']),
+	);
 	Assert::same([['generate_text'], ''], listTools(['GEMINI_API_KEY' => 'fake-key']));
 });
 
@@ -89,7 +92,7 @@ test('a key file activates the provider', function () use ($dir) {
 
 test('an unreadable key file is reported at start', function () use ($dir) {
 	[$tools, $errors] = listTools(['OPENAI_API_KEY_FILE' => "$dir/keys/missing.txt"]);
-	Assert::same(['generate_image', 'generate_text'], $tools);
+	Assert::same(['generate_image', 'generate_text', 'get_image_batch', 'submit_image_batch'], $tools);
 	Assert::match("[ai-access] WARNING: OPENAI_API_KEY_FILE names '%a%missing.txt', which is not a readable file.", trim($errors));
 });
 

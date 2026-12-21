@@ -55,8 +55,20 @@ final class FakeHttp implements AIAccess\Http\Client
 		?Closure $onChunk = null,
 	): AIAccess\Http\Response
 	{
+		// an uploaded file is gone once the call returns, so its content is kept
+		if ($payload instanceof AIAccess\Http\FormData) {
+			$payload = array_map(
+				fn($item) => isset($item['path']) ? (string) file_get_contents($item['path']) : $item,
+				$payload->getItems(),
+			);
+		}
 		$this->requests[] = ['url' => $url, 'payload' => $payload];
 		$outcome = array_shift($this->outcomes) ?? throw new LogicException('Unexpected request');
-		return $outcome instanceof Throwable ? throw $outcome : $outcome;
+		if ($outcome instanceof Throwable) {
+			throw $outcome;
+		} elseif ($onChunk && is_string($outcome->getData())) {
+			$onChunk($outcome->getData());
+		}
+		return $outcome;
 	}
 }

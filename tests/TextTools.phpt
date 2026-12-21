@@ -14,10 +14,10 @@ require __DIR__ . '/bootstrap.php';
 $tools = (new Discoverer)->discover(__DIR__ . '/..', ['src'])->getTools();
 
 
-test('both tools are discovered', function () use ($tools) {
+test('all tools are discovered', function () use ($tools) {
 	$names = array_keys($tools);
 	sort($names);
-	Assert::same(['generate_image', 'generate_text'], $names);
+	Assert::same(['generate_image', 'generate_text', 'get_image_batch', 'submit_image_batch'], $names);
 });
 
 

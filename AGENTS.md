@@ -14,8 +14,8 @@ It describes an MCP server over the library [AI Access](https://ai-access.deegee
 ## Architecture
 
 - `server.php` – entry point: reads the environment (below), registers the tools of the configured providers, instructions for the model, stdio transport.
-- `src/ImageTools.php` – thin adapter with `#[McpTool]`: `generate_image`.
-- `src/ImageGenerator.php` – the call of the provider, the output files, the preview.
+- `src/ImageTools.php` – thin adapter with `#[McpTool]`: `generate_image`, `submit_image_batch`, `get_image_batch`.
+- `src/ImageGenerator.php` – the call of the provider or its batch job, the output files, the preview or the contact sheet.
 - `src/TextTools.php` – thin adapter with `#[McpTool]`: `generate_text`.
 - `src/TextGenerator.php` – picks the provider by the model id, builds the message from files, keeps conversations in the memory of the process, reports what went wrong with the answer.
 - `src/ContextCache.php` – the explicit cache of Gemini for the current batch. Gemini refuses a system instruction beside a cache, so the instructions are stored in it. The cost of a call does not include the storage, which the result reports per hour; deleting it when the server ends is only an attempt, the host gives the process 300 ms.
@@ -34,7 +34,8 @@ printf '%s\n%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"prot
 
 ## Agreed design
 
-- **Two tools, the model is a parameter**: `generate_text` (Gemini by default, or OpenAI) and `generate_image` (OpenAI). The provider follows from the model id; a model or a parameter the chosen provider does not support is an error, never silently ignored. No embeddings, no batch.
+- **The tools, the model is a parameter**: `generate_text` (Gemini by default, or OpenAI) and `generate_image` (OpenAI). The provider follows from the model id; a model or a parameter the chosen provider does not support is an error, never silently ignored. No embeddings, and a batch only for images.
+- **A batch of images** (`submit_image_batch`, `get_image_batch`) costs half and is the default whenever the images are not needed at once. It keeps no state either: the target path is the custom id of its request, the prompt is read back from the input file of the job, and the jobs of this server carry `metadata.client`. Images with and without references go to different endpoints, so they become two jobs under one id joined by `+`. Nothing is created at submitting; a name taken by the time of collecting gets a number, because the image is paid.
 - **A provider is active when its key is configured**, as a file (`GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE`) or as the key itself in the environment (`GEMINI_API_KEY`, `OPENAI_API_KEY`); a tool with no active provider is not registered at all. The key itself is for a launcher that takes it from a keychain, and the server removes it from its environment once read; a key is never written into the configuration.
 - **Every client runs its own server process**, so the server keeps no state shared between processes: no archive, no journal, no budget across sessions. The result of a call goes to a path the caller names.
 - **Files are read and written only under configured roots**, one list for reading and one for writing; nothing is allowed when a list is unset, and key files and `.env` never are.

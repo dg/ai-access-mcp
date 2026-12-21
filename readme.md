@@ -10,6 +10,7 @@
 
 ✅ Lets your AI assistant [hand a task over to Gemini or GPT](#generate_text-ask-another-model)<br>
 ✅ [Generates images](#generate_image-generate-an-image) into the file you name, with the prompt beside it<br>
+✅ [Draws images in a batch](#submit_image_batch-and-get_image_batch-images-at-half-the-price) at half the price<br>
 ✅ Reads files itself, so [long inputs do not pass through the assistant](#files-context-and-the-gemini-cache)<br>
 ✅ [Never pays twice for one answer](#what-it-guards-you-against) and never overwrites a file<br>
 ✅ Reports [what every call cost](#cost)
@@ -21,8 +22,8 @@
 **Your AI assistant can ask another model.** Every model is good at something else: Gemini reads a few
 hundred pages in one go and rewrites prose so it reads well, GPT draws pictures, and your assistant knows
 your code. AI Access MCP is an [MCP server](https://modelcontextprotocol.io) that gives any MCP client,
-such as Cursor, Gemini CLI or Claude Code, two tools: `generate_text` asks Gemini or GPT for a text, `generate_image` draws an image with
-an OpenAI model. You keep talking to your assistant and it hands over the part another model does better:
+such as Cursor, Gemini CLI or Claude Code, tools: `generate_text` asks Gemini or GPT for a text, `generate_image` draws an image with
+an OpenAI model and `submit_image_batch` draws several of them at half the price. You keep talking to your assistant and it hands over the part another model does better:
 
 > Ask Gemini to rewrite the prose of `docs/install.md` so a beginner can follow it, and save the proposal next to it.
 
@@ -182,6 +183,33 @@ image was made from. The result carries a small preview, so the assistant sees w
 
  <!---->
 
+submit_image_batch and get_image_batch: Images at Half the Price
+================================================================
+
+Images you do not need this very moment go as a batch job of OpenAI, which costs half and usually finishes
+within minutes, at worst within 24 hours. `submit_image_batch` checks everything first and sends nothing
+when a path is taken, named twice or outside the roots; no file is created until the images are collected.
+
+| Parameter         | Meaning |
+|-------------------|---------|
+| `images`          | The images, each with its `path` and `prompt`, and optionally its own `referenceImages`, `size`, `quality` and `background` |
+| `promptPrefix`    | Text put before the prompt of every image, such as a shared description of the style |
+| `referenceImages` | Images to work from, for every image that names none of its own |
+| `size`, `quality`, `background` | For every image, as in `generate_image` |
+| `model`           | One model for the whole batch |
+
+It returns the id of the batch. `get_image_batch` with that id says how far the batch got and, once it has
+ended, saves the images with their prompts and shows them on one contact sheet, of a large batch the first few
+dozen. It can wait for the batch up to 100 seconds (`wait`) and cancel it (`cancel`); images finished before
+a cancellation are paid and saved. Collecting again saves nothing twice, and a name somebody took in the
+meantime gets a number. Without an id it lists the batches of the last 7 days, so the images can be collected
+from another session as well.
+
+The server keeps no record of a batch: the path of each image travels with its request as its custom id and
+the prompt is read back from the input file of the job.
+
+ <!---->
+
 What It Guards You Against
 ==========================
 
@@ -193,7 +221,8 @@ contain text from the web or from e-mails. The server is built for that:
 - **It never pays twice for one answer.** A request that may have reached the provider is not repeated after
   a timeout or a lost connection, nor after a 502 or 504 from a gateway; only a refused one is.
 - **It never overwrites a file.** The output name is claimed before the paid call, so two assistants working
-  at once never write the same file and a taken name costs nothing.
+  at once never write the same file and a taken name costs nothing. An image of a batch whose name was taken in
+  the meantime is saved under a numbered name, because it is already paid.
 - **It reads and writes only where you allow.** Outside the roots nothing is touched, and the directory of a
   key file and `.env` files are refused even inside them. Text answers are written only as `.txt`, `.md`,
   `.json` and similar, never as a script.
@@ -204,7 +233,7 @@ Cost
 ====
 
 Every result carries `cost`, the price of the call in USD, and `sessionCost`, the sum since the server
-started. The prices come from `prices.neon` in the package, which knows the models in use today and the
+started; an image of a batch costs half. The prices come from `prices.neon` in the package, which knows the models in use today and the
 dates their prices change; a model missing there reports the cost as `null`. The storage of a Gemini cache
 is paid by the hour and the result reports it separately as `storageCostPerHour`.
 

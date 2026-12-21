@@ -29,13 +29,21 @@ final class CostMeter
 
 	/**
 	 * @param  ?array<string, int>  $tokens  kind of tokens => count, null when the provider reported none
+	 * @param  float  $share  part of the listed price actually charged, such as half for a batch
 	 * @return array{cost: ?float, sessionCost: float}
 	 */
-	public function record(string $model, ?array $tokens): array
+	public function record(string $model, ?array $tokens, float $share = 1.0): array
 	{
 		$cost = $tokens === null ? null : $this->calculate($model, $tokens);
+		$cost = $cost === null ? null : round($cost * $share, 6);
 		$this->total += $cost ?? 0.0;
-		return ['cost' => $cost, 'sessionCost' => round($this->total, 6)];
+		return ['cost' => $cost, 'sessionCost' => $this->getTotal()];
+	}
+
+
+	public function getTotal(): float
+	{
+		return round($this->total, 6);
 	}
 
 
