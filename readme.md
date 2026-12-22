@@ -75,7 +75,7 @@ the file holding each key, so it can be shared or committed.
 | `AI_ACCESS_READ_ROOTS`  | Directories the tools may read, separated by `;` on Windows and `:` elsewhere |
 | `AI_ACCESS_WRITE_ROOTS` | Directories the tools may write; they are readable as well |
 | `AI_ACCESS_TEXT_MODEL`  | Default model of `generate_text`, `gemini-3.8-flash` when unset |
-| `AI_ACCESS_IMAGE_MODEL` | Default model of `generate_image`, `gpt-image-2` when unset |
+| `AI_ACCESS_IMAGE_MODEL` | Default model of `generate_image`, `gpt-image-2.5-sunburst` when unset |
 
 A tool appears only when its provider has a key. Nothing may be read or written until you set the roots.
 

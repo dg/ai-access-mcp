@@ -62,7 +62,7 @@ $parseKey = static function (string $variable) use (&$keyFiles): ?Closure {
 
 $openAiKey = $parseKey('OPENAI_API_KEY');
 $geminiKey = $parseKey('GEMINI_API_KEY');
-$imageModel = trim((string) getenv('AI_ACCESS_IMAGE_MODEL')) ?: 'gpt-image-2';
+$imageModel = trim((string) getenv('AI_ACCESS_IMAGE_MODEL')) ?: 'gpt-image-2.5-sunburst';
 $textModel = trim((string) getenv('AI_ACCESS_TEXT_MODEL')) ?: 'gemini-3.8-flash';
 
 $sandbox = new Sandbox(

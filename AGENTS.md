@@ -24,7 +24,7 @@ It describes an MCP server over the library [AI Access](https://ai-access.deegee
 - `src/CostMeter.php` and `prices.neon` – the cost of a call and the sum for the process. **Update the price list when a provider changes its prices or a new model is used**; a dated snapshot id (`model-YYYY-MM-DD`) is priced as the undated model unless it has an entry of its own, and a model missing there reports its cost as unknown.
 - `src/McpToolCallGuard.php` – converts everything a tool throws into a `ToolCallException` (a result with `isError`).
 
-**Environment**: `GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE` (or the key itself in `GEMINI_API_KEY`, `OPENAI_API_KEY`), `AI_ACCESS_TEXT_MODEL` (default `gemini-3.8-flash`), `AI_ACCESS_IMAGE_MODEL` (default `gpt-image-2`), `AI_ACCESS_READ_ROOTS` and `AI_ACCESS_WRITE_ROOTS` (directories separated by `PATH_SEPARATOR`). The directory of a key file is always denied.
+**Environment**: `GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE` (or the key itself in `GEMINI_API_KEY`, `OPENAI_API_KEY`), `AI_ACCESS_TEXT_MODEL` (default `gemini-3.8-flash`), `AI_ACCESS_IMAGE_MODEL` (default `gpt-image-2.5-sunburst`), `AI_ACCESS_READ_ROOTS` and `AI_ACCESS_WRITE_ROOTS` (directories separated by `PATH_SEPARATOR`). The directory of a key file is always denied.
 
 Smoke test over stdio, without any paid call:
 
