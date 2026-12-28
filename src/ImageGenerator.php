@@ -2,7 +2,6 @@
 
 namespace AIAccess\Mcp;
 
-use AIAccess\Batch\Status;
 use AIAccess\Media;
 use AIAccess\Provider\OpenAI;
 use function count, function_exists, is_array, is_string, strlen;
@@ -25,12 +24,6 @@ final readonly class ImageGenerator
 
 	/** the Batch API charges half of the live price */
 	private const BatchShare = 0.5;
-
-	/** seconds */
-	private const PollInterval = 10;
-
-	/** seconds */
-	private const MaxWait = 100;
 
 	/** days */
 	private const ListedDays = 7;
@@ -183,22 +176,8 @@ final readonly class ImageGenerator
 		}
 
 		$ids = explode('+', $id);
-		if ($cancel) {
-			foreach ($ids as $part) {
-				$client->cancelBatch($part);
-			}
-		}
-
-		$deadline = time() + min(max($wait, 0), self::MaxWait);
-		for (;;) {
-			$jobs = array_map($client->retrieveBatch(...), $ids);
-			$running = array_filter($jobs, fn($job) => $job->getStatus() === Status::InProgress);
-			if (!$running || time() + self::PollInterval > $deadline) {
-				break;
-			}
-			sleep(self::PollInterval);
-		}
-
+		$problem = $cancel ? BatchWaiter::cancel($client, $ids) : null;
+		$jobs = BatchWaiter::waitFor($client->retrieveBatch(...), $ids, $wait);
 		$state = [
 			'id' => $id,
 			'status' => implode('+', array_unique(array_map(fn($job) => $job->getRawResponse()['status'] ?? '?', $jobs))),
@@ -208,9 +187,11 @@ final readonly class ImageGenerator
 		if ($errors = array_filter(array_map(fn($job) => $job->getError(), $jobs))) {
 			$state['error'] = implode(' ', $errors);
 		}
-		if ($running) {
-			return $state
-				+ ['note' => 'Not finished yet. Do not poll: schedule one later check if you can, otherwise tell the user to ask later.'];
+		if ($problem !== null) {
+			$state['problem'] = $problem;
+		}
+		if (BatchWaiter::isRunning($jobs)) {
+			return $state + ['note' => BatchWaiter::NotFinished];
 		}
 
 		$saved = $failed = $costs = [];

@@ -11,6 +11,7 @@
 ✅ Lets your AI assistant [hand a task over to Gemini or GPT](#generate_text-ask-another-model)<br>
 ✅ [Generates images](#generate_image-generate-an-image) into the file you name, with the prompt beside it<br>
 ✅ [Draws images in a batch](#submit_image_batch-and-get_image_batch-images-at-half-the-price) at half the price<br>
+✅ [Answers hundreds of requests in a batch](#submit_text_batch-and-get_text_batch-many-texts-at-half-the-price) at half the price as well<br>
 ✅ Reads files itself, so [long inputs do not pass through the assistant](#files-context-and-the-gemini-cache)<br>
 ✅ [Never pays twice for one answer](#what-it-guards-you-against) and never overwrites a file<br>
 ✅ Reports [what every call cost](#cost)
@@ -22,8 +23,10 @@
 **Your AI assistant can ask another model.** Every model is good at something else: Gemini reads a few
 hundred pages in one go and rewrites prose so it reads well, GPT draws pictures, and your assistant knows
 your code. AI Access MCP is an [MCP server](https://modelcontextprotocol.io) that gives any MCP client,
-such as Cursor, Gemini CLI or Claude Code, tools: `generate_text` asks Gemini or GPT for a text, `generate_image` draws an image with
-an OpenAI model and `submit_image_batch` draws several of them at half the price. You keep talking to your assistant and it hands over the part another model does better:
+such as Cursor, Gemini CLI or Claude Code, tools: `generate_text` asks Gemini or GPT for a text and
+`generate_image` draws an image with an OpenAI model, while `submit_text_batch` and `submit_image_batch` do
+the same for many texts or images at once at half the price. You keep talking to your assistant and it hands
+over the part another model does better:
 
 > Ask Gemini to rewrite the prose of `docs/install.md` so a beginner can follow it, and save the proposal next to it.
 
@@ -68,14 +71,14 @@ the file holding each key, so it can be shared or committed.
 
 | Variable                | Meaning |
 |-------------------------|---------|
-| `GEMINI_API_KEY_FILE`   | File with the Gemini key; enables `generate_text` with Gemini models |
-| `OPENAI_API_KEY_FILE`   | File with the OpenAI key; enables `generate_image` and `generate_text` with GPT models |
+| `GEMINI_API_KEY_FILE`   | File with the Gemini key; enables `generate_text` with Gemini models and batches of texts |
+| `OPENAI_API_KEY_FILE`   | File with the OpenAI key; enables `generate_image`, batches of images and `generate_text` with GPT models |
 | `GEMINI_API_KEY`        | The Gemini key itself, instead of the file |
 | `OPENAI_API_KEY`        | The OpenAI key itself, instead of the file |
 | `AI_ACCESS_READ_ROOTS`  | Directories the tools may read, separated by `;` on Windows and `:` elsewhere |
 | `AI_ACCESS_WRITE_ROOTS` | Directories the tools may write; they are readable as well |
 | `AI_ACCESS_TEXT_MODEL`  | Default model of `generate_text`, `gemini-3.8-flash` when unset |
-| `AI_ACCESS_IMAGE_MODEL` | Default model of `generate_image`, `gpt-image-2.5-sunburst` when unset |
+| `AI_ACCESS_IMAGE_MODEL` | Default model of images, `gpt-image-2.5-sunburst` when unset |
 
 A tool appears only when its provider has a key. Nothing may be read or written until you set the roots.
 
@@ -165,6 +168,34 @@ on without it and the result says so.
 
  <!---->
 
+submit_text_batch and get_text_batch: Many Texts at Half the Price
+==================================================================
+
+A manual to rewrite, a catalogue to translate, hundreds of texts to classify: work made of many independent
+requests goes as one batch job of Gemini, which costs half and usually finishes within minutes, at worst
+within 24 hours. `submit_text_batch` checks everything first and sends nothing when a path is taken, named
+twice or outside the roots; no file is created until the answers are collected.
+
+| Parameter         | Meaning |
+|-------------------|---------|
+| `requests`        | The requests, each with its `prompt`, the `outputFile` for its answer, and optionally its own `files` |
+| `requestsFile`    | A JSON file with the array of requests, instead of `requests`, for a batch prepared by a script |
+| `context`         | Paths of texts shared by all the requests |
+| `instructions`, `effort`, `maxOutputTokens`, `responseSchema` | For every request, as in `generate_text` |
+| `model`           | One model for the whole batch, starting with `gemini-` |
+
+It returns the id of the batch. `get_text_batch` with that id says how far the batch got and, once it has
+ended, saves every answer into its file. It can wait up to 100 seconds (`wait`) and cancel a batch that still
+runs (`cancel`); Gemini then returns none of its answers, not even the finished ones. Collecting again saves
+nothing twice, and a name somebody took in the meantime gets a number. Without an id it lists the batches of
+the last 7 days.
+
+The `context` is stored in a cache of its own for the batch and deleted once the answers are collected, at the
+latest after a day. Tokens read from it cost the same as in a live call, everything else half. Unlike
+`generate_text`, a batch does not check that the answers match `responseSchema`.
+
+ <!---->
+
 generate_image: Generate an Image
 =================================
 
@@ -221,7 +252,7 @@ contain text from the web or from e-mails. The server is built for that:
 - **It never pays twice for one answer.** A request that may have reached the provider is not repeated after
   a timeout or a lost connection, nor after a 502 or 504 from a gateway; only a refused one is.
 - **It never overwrites a file.** The output name is claimed before the paid call, so two assistants working
-  at once never write the same file and a taken name costs nothing. An image of a batch whose name was taken in
+  at once never write the same file and a taken name costs nothing. A result of a batch whose name was taken in
   the meantime is saved under a numbered name, because it is already paid.
 - **It reads and writes only where you allow.** Outside the roots nothing is touched, and the directory of a
   key file and `.env` files are refused even inside them. Text answers are written only as `.txt`, `.md`,
@@ -232,10 +263,11 @@ contain text from the web or from e-mails. The server is built for that:
 Cost
 ====
 
-Every result carries `cost`, the price of the call in USD, and `sessionCost`, the sum since the server
-started; an image of a batch costs half. The prices come from `prices.neon` in the package, which knows the models in use today and the
-dates their prices change; a model missing there reports the cost as `null`. The storage of a Gemini cache
-is paid by the hour and the result reports it separately as `storageCostPerHour`.
+Every text and image comes with `cost`, its price in USD, and `sessionCost`, the sum since the server started.
+What goes in a batch costs half, and the cost is known once the batch is collected. The prices come from
+`prices.neon` in the package, which knows the models in use today and the dates their prices change; a model
+missing there reports the cost as `null`. The storage of a Gemini cache is paid by the hour and the result of
+a call reports it separately as `storageCostPerHour`.
 
  <!---->
 
@@ -246,7 +278,8 @@ Limits
   offer them yet.
 - Each client runs its own server process and calls the tools one at a time. A generation can take minutes.
 - Conversations and the Gemini cache live as long as the process. Deleting the cache when the client ends the
-  server is only an attempt; what remains expires within an hour.
+  server is only an attempt; what remains expires within an hour. The cache of a batch is separate and lives
+  until the batch is collected, at most a day.
 - The cost does not include creating a Gemini cache, only reading it.
 
  <!---->

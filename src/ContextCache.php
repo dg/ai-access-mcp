@@ -15,6 +15,9 @@ final class ContextCache
 	/** seconds the provider keeps a cache */
 	private const Ttl = 3600;
 
+	/** seconds the provider keeps a cache of a batch job, which may take a day */
+	private const BatchTtl = 86400;
+
 	/** seconds before the expiry when a cache is no longer used, so it cannot vanish during a long call */
 	private const ExpiryMargin = 900;
 
@@ -42,28 +45,62 @@ final class ContextCache
 		}
 
 		$this->delete();
+		$result = self::create($client, $model, $instructions, $context, $this->ttl);
+		if ($result['name'] !== null) {
+			$this->current = ['key' => $key, 'name' => $result['name'], 'client' => $client, 'createdAt' => time()];
+		}
+		return $result;
+	}
+
+
+	/**
+	 * Makes a cache for a batch job. The job runs on after this process ends, so the cache belongs
+	 * to it and whoever collects the job deletes the cache by discard().
+	 * @return array{name: ?string, status: string, error?: string}
+	 */
+	public function createForBatch(Gemini\Client $client, string $model, string $instructions, string $context): array
+	{
+		return self::create($client, $model, $instructions, $context, self::BatchTtl);
+	}
+
+
+	/**
+	 * @return array{name: ?string, status: string, error?: string}
+	 */
+	private static function create(
+		Gemini\Client $client,
+		string $model,
+		string $instructions,
+		string $context,
+		int $ttl,
+	): array
+	{
 		try {
-			$name = $client->createCachedContent($context, $instructions !== '' ? $instructions : null, $this->ttl, $model);
+			$name = $client->createCachedContent($context, $instructions !== '' ? $instructions : null, $ttl, $model);
+			return ['name' => $name, 'status' => 'created'];
 		} catch (AIAccess\ServiceException $e) {
 			return ['name' => null, 'status' => 'failed', 'error' => $e->getMessage()];
 		}
+	}
 
-		$this->current = ['key' => $key, 'name' => $name, 'client' => $client, 'createdAt' => time()];
-		return ['name' => $name, 'status' => 'created'];
+
+	public function delete(): void
+	{
+		if ($this->current !== null) {
+			self::discard($this->current['client'], $this->current['name']);
+			$this->current = null;
+		}
 	}
 
 
 	/**
 	 * What cannot be deleted expires by itself.
 	 */
-	public function delete(): void
+	public static function discard(Gemini\Client $client, string $name): void
 	{
-		if ($this->current !== null) {
-			try {
-				$this->current['client']->deleteCachedContent($this->current['name']);
-			} catch (AIAccess\ServiceException) {
-			}
-			$this->current = null;
+		try {
+			$client->deleteCachedContent($name);
+		} catch (AIAccess\ServiceException) {
 		}
 	}
 }

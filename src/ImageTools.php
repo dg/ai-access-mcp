@@ -146,7 +146,7 @@ final readonly class ImageTools
 	 * a name taken in the meantime gets a number. Without an id it lists the batches of the last 7 days. Costs nothing by itself.
 	 * @param ?string $id  Id returned by submit_image_batch
 	 * @param int $wait  Seconds to wait for an unfinished batch, at most 100
-	 * @param bool $cancel  Cancel the batch; images finished before still count and are saved
+	 * @param bool $cancel  Cancel the batch if it still runs; images finished before still count and are saved
 	 * @return array<mixed>
 	 */
 	#[McpTool(

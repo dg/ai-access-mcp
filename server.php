@@ -11,7 +11,7 @@ require is_file(__DIR__ . '/vendor/autoload.php')
 
 use AIAccess\Http\{CurlClient, RetryClient};
 use AIAccess\Mcp\{
-	ContextCache, CostMeter, ImageGenerator, ImageTools, McpToolCallGuard, Sandbox, TextGenerator, TextTools,
+	ContextCache, CostMeter, ImageGenerator, ImageTools, McpToolCallGuard, Sandbox, TextBatchTools, TextGenerator, TextTools,
 };
 use AIAccess\Provider\{Gemini, OpenAI};
 use Mcp\Schema\ServerCapabilities;
@@ -97,9 +97,16 @@ $textProviders = array_filter([
 if ($textProviders) {
 	$contextCache = new ContextCache;
 	register_shutdown_function($contextCache->delete(...)); // best effort, the host may end the process first
-	$container->set(TextTools::class, new TextTools(new TextGenerator($textProviders, $sandbox, $meter, $contextCache, $textModel)));
+	$textGenerator = new TextGenerator($textProviders, $sandbox, $meter, $contextCache, $textModel);
+	$container->set(TextTools::class, new TextTools($textGenerator));
 	$toolFiles[] = 'TextTools.php';
 	$toolInstructions[] = TextTools::Instructions;
+
+	if ($geminiKey) { // a batch runs on Gemini alone
+		$container->set(TextBatchTools::class, new TextBatchTools($textGenerator));
+		$toolFiles[] = 'TextBatchTools.php';
+		$toolInstructions[] = TextBatchTools::Instructions;
+	}
 }
 
 if (!$toolFiles) {

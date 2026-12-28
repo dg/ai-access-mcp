@@ -284,14 +284,34 @@ test('the list shows only the batches of this server', function () use ($dir) {
 
 test('cancelling asks for every part', function () use ($dir) {
 	$http = new FakeHttp([
-		new Http\Response(200, [], ['status' => 'cancelling']),
-		new Http\Response(200, [], ['status' => 'cancelling']),
+		job('batch_1', 'in_progress'),
+		job('batch_1', 'cancelling'),
+		job('batch_2', 'in_progress'),
+		job('batch_2', 'cancelling'),
 		job('batch_1', 'cancelling'),
 		job('batch_2', 'cancelling'),
 	]);
 	$result = createGenerator($http, $dir)->collectBatch('batch_1+batch_2', cancel: true);
 
-	Assert::contains('batches/batch_1/cancel', $http->requests[0]['url']);
-	Assert::contains('batches/batch_2/cancel', $http->requests[1]['url']);
+	Assert::contains('batches/batch_1/cancel', $http->requests[1]['url']);
+	Assert::contains('batches/batch_2/cancel', $http->requests[3]['url']);
 	Assert::same('cancelling', $result['status']);
+	Assert::false(isset($result['problem']), 'no problem');
+});
+
+
+test('a part that cannot be cancelled does not prevent the others from it', function () use ($dir) {
+	$http = new FakeHttp([
+		job('batch_1', 'in_progress'),
+		new Http\Response(409, [], ['error' => ['message' => 'It is completed.']]),
+		job('batch_2', 'in_progress'),
+		job('batch_2', 'cancelling'),
+		job('batch_1', 'completed'),
+		job('batch_2', 'cancelling'),
+	]);
+	$result = createGenerator($http, $dir)->collectBatch('batch_1+batch_2', cancel: true);
+
+	Assert::contains('batches/batch_2/cancel', $http->requests[3]['url']);
+	Assert::same('completed+cancelling', $result['status']);
+	Assert::same('Job batch_1 was not cancelled: It is completed.', $result['problem']);
 });

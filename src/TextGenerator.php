@@ -2,12 +2,12 @@
 
 namespace AIAccess\Mcp;
 
-use AIAccess\Chat\{Effort, FinishReason, Response, Usage};
+use AIAccess\Chat\{Effort, FinishReason, Response, Role, Usage};
 use AIAccess\Media;
 use AIAccess\Provider\{Gemini, OpenAI};
 use Opis\JsonSchema\Exceptions\SchemaException;
 use Opis\JsonSchema\Validator;
-use function count, is_scalar, strlen;
+use function count, is_array, is_scalar, is_string, strlen;
 
 
 /**
@@ -15,11 +15,36 @@ use function count, is_scalar, strlen;
  */
 final class TextGenerator
 {
+	/** one request of a batch */
+	public const RequestSchema = [
+		'type' => 'object',
+		'properties' => [
+			'outputFile' => ['type' => 'string', 'description' => 'Absolute path of a new file for the answer'],
+			'prompt' => ['type' => 'string'],
+			'files' => [
+				'type' => 'array',
+				'items' => ['type' => 'string'],
+				'description' => 'Absolute paths of texts, images or PDFs for this request',
+			],
+		],
+		'required' => ['outputFile', 'prompt'],
+		'additionalProperties' => false,
+	];
+
 	private const MaxConversations = 16;
 
 	private const DefaultMaxOutputTokens = 65536;
 
 	private const OutputExtensions = ['txt', 'md', 'texy', 'json', 'neon', 'csv', 'xml', 'yaml', 'yml', 'html'];
+
+	/** a batch runs on Gemini alone, whose jobs carry the usage of every answer and may share a cache */
+	private const BatchPrefix = 'gemini-';
+
+	/** the Batch API charges half of the live price, but for the tokens read from a cache */
+	private const BatchShare = 0.5;
+
+	/** days */
+	private const ListedDays = 7;
 
 	/** @var array<string, array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cache: ?string}> */
 	private array $conversations = [];
@@ -92,6 +117,158 @@ final class TextGenerator
 	}
 
 
+	/**
+	 * Submits the requests as one batch job, which costs half and finishes within 24 hours. Everything
+	 * is checked before anything is sent; no file is created until the answers are collected. The target
+	 * path travels as the custom id of its request and the cache in the id of the batch, so the server
+	 * keeps no state.
+	 * @param  list<array{outputFile: string, prompt: string, files?: list<string>}>  $requests
+	 * @param  list<string>  $context
+	 * @param  ?mixed[]  $responseSchema
+	 * @return array{id: string, requestCount: int, model: string, cache?: array{status: string, error?: string}}
+	 */
+	public function submitBatch(
+		array $requests,
+		?string $instructions = null,
+		?string $model = null,
+		?string $effort = null,
+		?int $maxOutputTokens = null,
+		array $context = [],
+		?array $responseSchema = null,
+	): array
+	{
+		$model ??= $this->defaultModel;
+		$client = $this->createBatchClient($model);
+		if (!$requests) {
+			throw new \InvalidArgumentException('No requests given.');
+		}
+
+		$messages = [];
+		foreach ($requests as $request) {
+			$target = $this->resolveOutput($request['outputFile']);
+			if (file_exists($target) || isset($messages[$target])) {
+				throw new \InvalidArgumentException("File '$target' already exists or is named twice, choose another name.");
+			}
+			$messages[$target] = [...$this->buildParts($request['files'] ?? []), $request['prompt']];
+		}
+
+		$contextText = $this->readContext($context);
+		$cacheInfo = $contextText === ''
+			? ['name' => null]
+			: $this->cache->createForBatch($client, $model, $instructions ?? '', $contextText);
+		$cacheName = $cacheInfo['name'];
+		unset($cacheInfo['name']);
+
+		try {
+			$batch = $client->createBatch();
+			foreach ($messages as $target => $parts) {
+				$chat = $batch->addChat($target, $model);
+				$prefix = $this->configure($chat, $instructions, $effort, $responseSchema, $contextText, $cacheName);
+				$chat->setOptions(maxOutputTokens: $maxOutputTokens ?? self::DefaultMaxOutputTokens);
+				$chat->addMessage($prefix === '' ? $parts : [$prefix, ...$parts], Role::User);
+			}
+			$id = $batch->submit()->getId();
+		} catch (\Throwable $e) {
+			if ($cacheName !== null) {
+				ContextCache::discard($client, $cacheName);
+			}
+			throw $e;
+		}
+
+		return [
+			'id' => $cacheName === null ? $id : "$id+$cacheName",
+			'requestCount' => count($messages),
+			'model' => $model,
+		] + ($cacheInfo ? ['cache' => $cacheInfo] : []);
+	}
+
+
+	/**
+	 * Reads the requests of a batch from a JSON file.
+	 * @return list<array{outputFile: string, prompt: string, files?: list<string>}>
+	 */
+	public function readRequests(string $file): array
+	{
+		$json = Media::fromFile($this->sandbox->resolveReadable($file))->getData();
+		$problem = self::findSchemaProblem($json, ['type' => 'array', 'items' => self::RequestSchema], "File '$file'");
+		return $problem === null
+			? json_decode($json, associative: true)
+			: throw new \InvalidArgumentException($problem);
+	}
+
+
+	/**
+	 * Reports the state of a batch submitted by submitBatch(), waiting for it up to $wait seconds,
+	 * and once it has ended saves its answers. Collecting again saves nothing twice. Without an id,
+	 * lists the batches of the last days.
+	 * @return array<string, mixed>
+	 */
+	public function collectBatch(?string $id = null, int $wait = 0, bool $cancel = false): array
+	{
+		$client = $this->createBatchClient(self::BatchPrefix);
+		if ($id === null) {
+			return ['batches' => self::listBatches($client)];
+		}
+
+		$parts = explode('+', $id, 2);
+		$jobId = $parts[0];
+		$cacheName = $parts[1] ?? null;
+		$problem = $cancel ? BatchWaiter::cancel($client, [$jobId]) : null;
+		$jobs = BatchWaiter::waitFor($client->retrieveBatch(...), [$jobId], $wait);
+		$job = $jobs[0];
+		$state = ['id' => $id] + self::describeJob($job);
+		if ($error = $job->getError()) {
+			$state['error'] = $error;
+		}
+		if ($problem !== null) {
+			$state['problem'] = $problem;
+		}
+		if (BatchWaiter::isRunning($jobs)) {
+			return $state + ['note' => BatchWaiter::NotFinished];
+		}
+
+		$answers = self::readAnswers($job);
+		$saved = $failed = [];
+		$tokens = ['input' => 0, 'cachedInput' => 0, 'output' => 0];
+		$model = preg_replace('~^models/~', '', (string) ($job->getRawResponse()['metadata']['model'] ?? $this->defaultModel));
+		foreach ($job->getResults() as $path => $result) {
+			$answer = $answers[$path] ?? null;
+			if ($answer === null || $answer->getText() === '') {
+				$failed[] = ['outputFile' => $path, 'error' => $result->error ?? 'The answer is empty.'];
+				continue;
+			}
+
+			try {
+				$item = $this->saveAnswer($path, $answer->getText());
+			} catch (\InvalidArgumentException|\RuntimeException $e) {
+				$failed[] = ['outputFile' => $path, 'error' => $e->getMessage()];
+				continue;
+			}
+			if (!$item['alreadySaved']) {
+				foreach (self::priceTokens($answer->getUsage(), $model) ?? [] as $kind => $count) {
+					$tokens[$kind] += $count;
+				}
+			}
+			$problem = self::findFinishProblem($answer);
+			$saved[] = $item + ($problem === null ? [] : ['problem' => $problem]);
+		}
+
+		if ($cacheName !== null) {
+			ContextCache::discard($client, $cacheName);
+		}
+
+		$cached = $this->meter->record($model, ['cachedInput' => $tokens['cachedInput']])['cost'];
+		$rest = $this->meter->record($model, ['cachedInput' => 0] + $tokens, self::BatchShare)['cost'];
+		return $state + [
+			'texts' => $saved,
+			'failed' => $failed,
+			'usage' => $tokens,
+			'cost' => $cached === null || $rest === null ? null : round($cached + $rest, 6),
+			'sessionCost' => $this->meter->getTotal(),
+		];
+	}
+
+
 	private function resolveOutput(string $path): string
 	{
 		if (!in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::OutputExtensions, true)) {
@@ -134,20 +311,34 @@ final class TextGenerator
 		$model ??= $this->defaultModel;
 		$client = $this->createClient($model);
 		$chat = $client->createChat($model);
-		$contextText = implode("\n", array_map($this->readContextFile(...), $context));
+		$contextText = $this->readContext($context);
 
 		$cacheInfo = $contextText !== '' && $client instanceof Gemini\Client
 			? $this->cache->obtain($client, $model, $instructions ?? '', $contextText)
 			: null;
 
 		$cacheName = $cacheInfo['name'] ?? null;
-		if ($cacheName !== null && $chat instanceof Gemini\Chat) { // the API refuses instructions beside a cache, they are stored in it
-			$chat->setCachedContent($cacheName);
-			$contextText = '';
-		} elseif ($instructions !== null) {
-			$chat->setSystemInstruction($instructions);
-		}
+		return [
+			'state' => ['chat' => $chat, 'model' => $model, 'schema' => $schema, 'cache' => $cacheName],
+			'prefix' => $this->configure($chat, $instructions, $effort, $schema, $contextText, $cacheName),
+			'cacheInfo' => $cacheInfo,
+		];
+	}
 
+
+	/**
+	 * Sets the chat up and returns the context its first message has to carry, none when it is in the cache.
+	 * @param  ?mixed[]  $schema
+	 */
+	private function configure(
+		Gemini\Chat|OpenAI\Chat $chat,
+		?string $instructions,
+		?string $effort,
+		?array $schema,
+		string $contextText,
+		?string $cacheName,
+	): string
+	{
 		if ($effort !== null) {
 			$chat->setEffort(Effort::from($effort));
 		}
@@ -155,11 +346,13 @@ final class TextGenerator
 			$chat->setResponseSchema($schema);
 		}
 
-		return [
-			'state' => ['chat' => $chat, 'model' => $model, 'schema' => $schema, 'cache' => $cacheName],
-			'prefix' => $contextText,
-			'cacheInfo' => $cacheInfo,
-		];
+		if ($cacheName !== null && $chat instanceof Gemini\Chat) { // the API refuses instructions beside a cache, they are stored in it
+			$chat->setCachedContent($cacheName);
+			return '';
+		} elseif ($instructions !== null) {
+			$chat->setSystemInstruction($instructions);
+		}
+		return $contextText;
 	}
 
 
@@ -171,6 +364,24 @@ final class TextGenerator
 			}
 		}
 		throw new \InvalidArgumentException("Model '$model' is not available, available: " . implode('*, ', array_keys($this->providers)) . '*.');
+	}
+
+
+	private function createBatchClient(string $model): Gemini\Client
+	{
+		$client = $this->createClient($model);
+		return $client instanceof Gemini\Client
+			? $client
+			: throw new \InvalidArgumentException("A batch of texts does not run on '$model', available: " . self::BatchPrefix . '*.');
+	}
+
+
+	/**
+	 * @param  list<string>  $files
+	 */
+	private function readContext(array $files): string
+	{
+		return implode("\n", array_map($this->readContextFile(...), $files));
 	}
 
 
@@ -253,6 +464,95 @@ final class TextGenerator
 
 
 	/**
+	 * Saves the answer under its name, or under a numbered one when somebody took the name since;
+	 * a paid answer is never lost. An identical text already there means it was collected before.
+	 * @return array{outputFile: string, alreadySaved: bool, renamed?: bool}
+	 */
+	private function saveAnswer(string $target, string $text): array
+	{
+		$target = $this->resolveOutput($target);
+		$extension = pathinfo($target, PATHINFO_EXTENSION);
+		$base = substr($target, 0, -strlen($extension) - 1);
+		for ($n = 1;; $n++) {
+			$path = $n === 1 ? $target : "$base-$n.$extension";
+			if (@file_get_contents($path) === $text) { // @ a missing file is just not the same
+				return ['outputFile' => $path, 'alreadySaved' => true];
+			}
+
+			try {
+				$file = ReservedFile::reserve($path);
+			} catch (\InvalidArgumentException) {
+				continue;
+			}
+			try {
+				$file->write($text);
+			} catch (\Throwable $e) {
+				$file->release();
+				throw $e;
+			}
+			return ['outputFile' => $path, 'alreadySaved' => false] + ($n > 1 ? ['renamed' => true] : []);
+		}
+	}
+
+
+	/**
+	 * @return list<array<string, mixed>>
+	 */
+	private static function listBatches(Gemini\Client $client): array
+	{
+		$list = [];
+		$since = time() - self::ListedDays * 86400;
+		foreach ($client->listBatches() as $job) {
+			$created = $job->getCreatedAt();
+			if ($created !== null && $created->getTimestamp() >= $since) {
+				['status' => $status, 'counts' => $counts] = self::describeJob($job);
+				$list[] = [
+					'id' => $job->getId(),
+					'status' => $status,
+					'counts' => ['total' => $counts['total']], // a listed job has all its requests pending even when it has ended
+					'createdAt' => $created->format(DATE_ATOM),
+				];
+			}
+		}
+		return $list;
+	}
+
+
+	/**
+	 * @return array{status: string, counts: array{total: int, completed: int, failed: int}}
+	 */
+	private static function describeJob(Gemini\BatchResponse $job): array
+	{
+		$data = $job->getRawResponse()['metadata'] ?? [];
+		$stats = $data['batchStats'] ?? [];
+		return [
+			'status' => strtolower(str_replace('BATCH_STATE_', '', (string) ($data['state'] ?? '?'))),
+			'counts' => [
+				'total' => (int) ($stats['requestCount'] ?? 0),
+				'completed' => (int) ($stats['successfulRequestCount'] ?? 0),
+				'failed' => (int) ($stats['failedRequestCount'] ?? 0),
+			],
+		];
+	}
+
+
+	/**
+	 * The answers of a finished job with their usage and finish reason, which its results do not carry.
+	 * @return array<string, Gemini\ChatResponse>  keyed by the target path
+	 */
+	private static function readAnswers(Gemini\BatchResponse $job): array
+	{
+		$answers = [];
+		foreach ($job->getRawResponse()['response']['inlinedResponses']['inlinedResponses'] ?? [] as $item) {
+			if (is_string($item['metadata']['key'] ?? null) && is_array($item['response'] ?? null)) {
+				$answers[$item['metadata']['key']] = new Gemini\ChatResponse($item['response']);
+			}
+		}
+		return $answers;
+	}
+
+
+	/**
 	 * Both providers count cached tokens into the input; only Gemini leaves the reasoning out of the output.
 	 * @return ?array<string, int>
 	 */
@@ -279,7 +579,7 @@ final class TextGenerator
 	/**
 	 * @param  ?mixed[]  $schema
 	 */
-	private static function findSchemaProblem(string $text, ?array $schema): ?string
+	private static function findSchemaProblem(string $text, ?array $schema, string $subject = 'The answer'): ?string
 	{
 		if ($schema === null) {
 			return null;
@@ -287,7 +587,7 @@ final class TextGenerator
 
 		$data = json_decode($text);
 		if (json_last_error() !== JSON_ERROR_NONE) {
-			return 'The answer is not valid JSON: ' . json_last_error_msg() . '.';
+			return "$subject is not valid JSON: " . json_last_error_msg() . '.';
 		}
 
 		try {
@@ -295,7 +595,7 @@ final class TextGenerator
 		} catch (SchemaException $e) {
 			return 'The schema could not be checked: ' . $e->getMessage();
 		}
-		return $error === null ? null : 'The answer does not match the schema: ' . $error->message();
+		return $error === null ? null : "$subject does not match the schema: " . $error->message();
 	}
 
 

@@ -81,12 +81,18 @@ test('the key itself in a variable activates the provider', function () {
 		[['generate_image', 'generate_text', 'get_image_batch', 'submit_image_batch'], ''],
 		listTools(['OPENAI_API_KEY' => 'fake-key']),
 	);
-	Assert::same([['generate_text'], ''], listTools(['GEMINI_API_KEY' => 'fake-key']));
+	Assert::same(
+		[['generate_text', 'get_text_batch', 'submit_text_batch'], ''],
+		listTools(['GEMINI_API_KEY' => 'fake-key']),
+	);
 });
 
 
 test('a key file activates the provider', function () use ($dir) {
-	Assert::same([['generate_text'], ''], listTools(['GEMINI_API_KEY_FILE' => "$dir/keys/gemini.txt"]));
+	Assert::same(
+		[['generate_text', 'get_text_batch', 'submit_text_batch'], ''],
+		listTools(['GEMINI_API_KEY_FILE' => "$dir/keys/gemini.txt"]),
+	);
 });
 
 
