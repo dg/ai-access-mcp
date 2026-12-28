@@ -70,10 +70,13 @@ final class TextGenerator
 
 		$reserved = $outputPath === null ? null : ReservedFile::reserve($outputPath);
 		try {
-			$start = $state === null ? $this->start($instructions, $model, $effort, $context, $responseSchema) : null;
-			$state ??= $start['state'] ?? throw new \LogicException('A new conversation has a state.');
-			if (($start['prefix'] ?? '') !== '') {
-				array_unshift($parts, $start['prefix']);
+			$start = null;
+			if ($state === null) {
+				$start = $this->start($instructions, $model, $effort, $context, $responseSchema);
+				$state = $start['state'];
+				if ($start['prefix'] !== '') {
+					array_unshift($parts, $start['prefix']);
+				}
 			}
 
 			$state['chat']->setOptions(maxOutputTokens: $maxOutputTokens ?? self::DefaultMaxOutputTokens);
