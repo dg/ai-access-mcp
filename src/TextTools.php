@@ -31,7 +31,6 @@ final readonly class TextTools
 	 * The result has `conversation` to continue with; a continuation keeps the cache, schema, model and effort,
 	 * so send only the prompt and optionally files. `problem` reports an unfinished answer, a mismatch with the schema or a failed write.
 	 * A call can take minutes.
-	 *
 	 * @param string $prompt  The request
 	 * @param ?string $instructions  System instruction
 	 * @param ?string $model  Model id starting with gemini- or gpt- (default: configured on the server)
