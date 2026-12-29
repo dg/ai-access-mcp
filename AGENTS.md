@@ -26,7 +26,7 @@ It describes an MCP server over the library [AI Access](https://ai-access.deegee
 - `src/CostMeter.php` and `prices.neon` – the cost of a call and the sum for the process. **Update the price list when a provider changes its prices or a new model is used**; a dated snapshot id (`model-YYYY-MM-DD`) is priced as the undated model unless it has an entry of its own, and a model missing there reports its cost as unknown. A request over the `long` tokens of its model costs more, so requests are priced one by one, never as a sum of a batch.
 - `src/McpToolCallGuard.php` – converts everything a tool throws into a `ToolCallException` (a result with `isError`).
 
-**Environment**: `GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE` (or the key itself in `GEMINI_API_KEY`, `OPENAI_API_KEY`), `AI_ACCESS_TEXT_MODEL` (default `gemini-3.8-flash`), `AI_ACCESS_IMAGE_MODEL` (default `gpt-image-2.5-sunburst`), `AI_ACCESS_READ_ROOTS` and `AI_ACCESS_WRITE_ROOTS` (directories separated by `PATH_SEPARATOR`), `AI_ACCESS_DENIED` (names of files with wildcards, or paths with a slash). The directory of a key file is always denied.
+**Environment**: `GEMINI_API_KEY_FILE`, `OPENAI_API_KEY_FILE` (or the key itself in `GEMINI_API_KEY`, `OPENAI_API_KEY`), `AI_ACCESS_TEXT_MODEL` (default `gemini-3.8-flash`, or `gpt-6.2-sol` without a key of Gemini; a batch of texts ignores a model of GPT), `AI_ACCESS_IMAGE_MODEL` (default `gpt-image-2.5-sunburst`), `AI_ACCESS_READ_ROOTS` and `AI_ACCESS_WRITE_ROOTS` (directories separated by `PATH_SEPARATOR`), `AI_ACCESS_DENIED` (names of files with wildcards, or paths with a slash). The directory of a key file is always denied.
 
 Smoke test over stdio, without any paid call:
 

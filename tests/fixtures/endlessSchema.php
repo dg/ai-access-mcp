@@ -21,5 +21,6 @@ $generator = new TextGenerator(
 	new CostMeter([]),
 	new ContextCache,
 	'gemini-x',
+	'gemini-x',
 );
 $generator->generate('x', responseSchema: ['$ref' => '#'], outputFile: $file);

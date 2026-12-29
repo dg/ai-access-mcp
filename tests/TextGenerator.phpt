@@ -31,6 +31,7 @@ function createTextGenerator(FakeHttp $http, string $dir, int $ttl = 3600): Text
 		]),
 		new ContextCache($ttl),
 		'gemini-x',
+		'gemini-x',
 	);
 }
 

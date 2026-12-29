@@ -104,6 +104,25 @@ test('an unreadable key file is reported at start', function () use ($dir) {
 });
 
 
+test('the default model belongs to a provider that has a key, a batch takes one of Gemini', function () use ($dir) {
+	$openAi = ['OPENAI_API_KEY_FILE' => "$dir/keys/missing-openai.txt"];
+	$gemini = ['GEMINI_API_KEY_FILE' => "$dir/keys/missing-gemini.txt"];
+	$text = ['name' => 'generate_text', 'arguments' => ['prompt' => 'Hello']];
+	$batch = ['name' => 'submit_text_batch', 'arguments' => ['requests' => [['prompt' => 'Hello', 'outputFile' => "$dir/a.txt"]]]];
+	$cases = [
+		[$openAi, $text, 'missing-openai.txt'],
+		[$gemini, $text, 'missing-gemini.txt'],
+		[$openAi + $gemini, $text, 'missing-gemini.txt'],
+		[$openAi + $gemini + ['AI_ACCESS_TEXT_MODEL' => 'gpt-x'], $text, 'missing-openai.txt'],
+		[$openAi + $gemini + ['AI_ACCESS_TEXT_MODEL' => 'gpt-x'], $batch, 'missing-gemini.txt'],
+	];
+	foreach ($cases as [$env, $params, $file]) {
+		[$answers] = runServer($env, [['id' => 3, 'method' => 'tools/call', 'params' => $params]]);
+		Assert::same("Cannot read the API key from '$dir/keys/$file'.", $answers[3]['result']['content'][0]['text']);
+	}
+});
+
+
 test('no tool without a key', function () {
 	[$tools, $errors] = listTools([]);
 	Assert::same([], $tools);

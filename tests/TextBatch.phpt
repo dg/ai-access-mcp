@@ -29,6 +29,7 @@ function createBatchGenerator(FakeHttp $http, string $dir): TextGenerator
 		new Sandbox(["$dir/in"], ["$dir/out"]),
 		new CostMeter(['gemini-x' => [['input' => 1.0, 'cachedInput' => 0.1, 'output' => 10.0, 'long' => 2000]]]),
 		new ContextCache,
+		'gpt-x',
 		'gemini-x',
 	);
 }

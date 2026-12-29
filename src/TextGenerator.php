@@ -57,6 +57,7 @@ final class TextGenerator
 		private readonly CostMeter $meter,
 		private readonly ContextCache $cache,
 		private readonly string $defaultModel,
+		private readonly string $defaultBatchModel,
 	) {
 	}
 
@@ -138,7 +139,7 @@ final class TextGenerator
 		?array $responseSchema = null,
 	): array
 	{
-		$model ??= $this->defaultModel;
+		$model ??= $this->defaultBatchModel;
 		$client = $this->createBatchClient($model);
 		if (!$requests) {
 			throw new \InvalidArgumentException('No requests given.');
@@ -231,7 +232,7 @@ final class TextGenerator
 		$answers = self::readAnswers($job);
 		$saved = $failed = $costs = [];
 		$tokens = ['input' => 0, 'cachedInput' => 0, 'output' => 0];
-		$model = preg_replace('~^models/~', '', (string) ($job->getRawResponse()['metadata']['model'] ?? $this->defaultModel));
+		$model = preg_replace('~^models/~', '', (string) ($job->getRawResponse()['metadata']['model'] ?? $this->defaultBatchModel));
 		foreach ($job->getResults() as $path => $result) {
 			$answer = $answers[$path] ?? null;
 			if ($answer === null || $answer->getText() === '') {

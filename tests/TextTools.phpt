@@ -57,6 +57,7 @@ function createTextTools(string $answer, string $dir): TextTools
 		new CostMeter([]),
 		new ContextCache,
 		'gemini-x',
+		'gemini-x',
 	));
 }
 

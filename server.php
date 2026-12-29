@@ -67,7 +67,8 @@ $parseKey = static function (string $variable) use (&$keyFiles): ?Closure {
 $openAiKey = $parseKey('OPENAI_API_KEY');
 $geminiKey = $parseKey('GEMINI_API_KEY');
 $imageModel = trim((string) getenv('AI_ACCESS_IMAGE_MODEL')) ?: 'gpt-image-2.5-sunburst';
-$textModel = trim((string) getenv('AI_ACCESS_TEXT_MODEL')) ?: 'gemini-3.8-flash';
+$textModel = trim((string) getenv('AI_ACCESS_TEXT_MODEL')) ?: ($geminiKey ? 'gemini-3.8-flash' : 'gpt-6.2-sol');
+$textBatchModel = str_starts_with($textModel, 'gemini-') ? $textModel : 'gemini-3.8-flash'; // a batch runs on Gemini alone
 
 $denied = array_map(dirname(...), $keyFiles);
 $deniedNames = [];
@@ -115,12 +116,12 @@ $textProviders = array_filter([
 if ($textProviders) {
 	$contextCache = new ContextCache;
 	register_shutdown_function($contextCache->delete(...)); // best effort, the host may end the process first
-	$textGenerator = new TextGenerator($textProviders, $sandbox, $meter, $contextCache, $textModel);
+	$textGenerator = new TextGenerator($textProviders, $sandbox, $meter, $contextCache, $textModel, $textBatchModel);
 	$container->set(TextTools::class, new TextTools($textGenerator));
 	$toolFiles[] = 'TextTools.php';
 	$toolInstructions[] = TextTools::Instructions;
 
-	if ($geminiKey) { // a batch runs on Gemini alone
+	if ($geminiKey) {
 		$container->set(TextBatchTools::class, new TextBatchTools($textGenerator));
 		$toolFiles[] = 'TextBatchTools.php';
 		$toolInstructions[] = TextBatchTools::Instructions;
