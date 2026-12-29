@@ -48,7 +48,7 @@ final readonly class ImageGenerator
 
 	/**
 	 * @param  list<string>  $references
-	 * @return array{path: string, promptFile: string, model: string, size: ?string, quality: ?string, background: ?string, referenceCount: int, usage: ?array<string, int>, cost: ?float, sessionCost: float, preview: ?string}
+	 * @return array{path: string, promptFile: string, model: string, size: ?string, quality: ?string, background: ?string, referenceCount: int, usage: ?array<string, int>, cost: ?float, sessionCost: float, preview: ?string, problem?: string}
 	 */
 	public function generate(
 		string $prompt,
@@ -73,7 +73,6 @@ final readonly class ImageGenerator
 			$tokens = self::extractTokens($response['usage'] ?? null);
 			$cost = $this->meter->record($model, $tokens);
 			$imageFile->write($image->getData());
-			$promptFile->write($prompt);
 		} catch (\Throwable $e) {
 			foreach ($reserved as $file) {
 				$file->release();
@@ -81,6 +80,7 @@ final readonly class ImageGenerator
 			throw $e;
 		}
 
+		$problem = self::writePrompt($promptFile, $prompt);
 		return [
 			'path' => $target,
 			'promptFile' => $promptTarget,
@@ -92,7 +92,7 @@ final readonly class ImageGenerator
 			'usage' => $tokens,
 			...$cost,
 			'preview' => self::createPreview($image->getData()),
-		];
+		] + ($problem === null ? [] : ['problem' => $problem]);
 	}
 
 
@@ -260,7 +260,7 @@ final readonly class ImageGenerator
 	/**
 	 * Saves the image under its name, or under a numbered one when somebody took the name since;
 	 * a paid image is never lost. An identical image already there means it was collected before.
-	 * @return array{path: string, promptFile: string, alreadySaved: bool, renamed?: bool}
+	 * @return array{path: string, promptFile: string, alreadySaved: bool, renamed?: bool, problem?: string}
 	 */
 	private function saveResult(string $target, string $data, string $prompt): array
 	{
@@ -286,13 +286,30 @@ final readonly class ImageGenerator
 			}
 			try {
 				$imageFile->write($data);
-				$promptFile->write($prompt);
 			} catch (\Throwable $e) {
 				$imageFile->release();
 				$promptFile->release();
 				throw $e;
 			}
-			return ['path' => $path, 'promptFile' => $promptPath, 'alreadySaved' => false] + ($n > 1 ? ['renamed' => true] : []);
+			$problem = self::writePrompt($promptFile, $prompt);
+			return ['path' => $path, 'promptFile' => $promptPath, 'alreadySaved' => false]
+				+ ($n > 1 ? ['renamed' => true] : [])
+				+ ($problem === null ? [] : ['problem' => $problem]);
+		}
+	}
+
+
+	/**
+	 * Writes the prompt beside a saved image, or returns what went wrong: the image is paid and stays.
+	 */
+	private static function writePrompt(ReservedFile $file, string $prompt): ?string
+	{
+		try {
+			$file->write($prompt);
+			return null;
+		} catch (\RuntimeException $e) {
+			$file->release();
+			return $e->getMessage();
 		}
 	}
 
