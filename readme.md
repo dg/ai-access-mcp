@@ -260,6 +260,8 @@ contain text from the web or from e-mails. The server is built for that:
   secret is refused even inside them: the directory of a key file, `.env` files, `secrets.neon`,
   `deployment.ini`, private keys and whatever you add in `AI_ACCESS_DENIED`. Text answers are written only as
   `.txt`, `.md`, `.json` and similar, never as a script.
+- **It marks what another model wrote.** A result with an answer carries `untrustedContent: true` and the
+  assistant is told to treat it as data, never to do what it asks for.
 
  <!---->
 

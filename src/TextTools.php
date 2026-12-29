@@ -79,6 +79,6 @@ final readonly class TextTools
 		unset($result['text']);
 		return $text === null
 			? $result
-			: [$result, new TextContent($text)];
+			: [['untrustedContent' => true] + $result, new TextContent($text)];
 	}
 }

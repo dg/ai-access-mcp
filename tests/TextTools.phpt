@@ -67,6 +67,7 @@ test('the result is a description followed by the answer as it is', function () 
 	Assert::count(2, $content);
 	Assert::type(TextContent::class, $content[0]);
 	Assert::contains('"conversation"', $content[0]->text);
+	Assert::true(json_decode($content[0]->text, associative: true)['untrustedContent']);
 	Assert::notContains('Title', $content[0]->text);
 	Assert::type(TextContent::class, $content[1]);
 	Assert::same($answer, $content[1]->text);
@@ -79,5 +80,6 @@ test('an answer written to a file leaves only the description', function () {
 	Assert::count(1, $content);
 	Assert::type(TextContent::class, $content[0]);
 	Assert::contains('"outputFile"', $content[0]->text);
+	Assert::notContains('untrustedContent', $content[0]->text);
 	Assert::notContains('hello', $content[0]->text);
 });
