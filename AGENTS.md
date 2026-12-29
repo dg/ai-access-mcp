@@ -45,4 +45,4 @@ printf '%s\n%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"prot
 - **An output file is never overwritten.** The name is checked and reserved before the paid call, so a collision costs nothing, and the content is written through a temporary file and a rename.
 - **A request that may have reached the provider is never repeated**, because the answer would be paid twice. The `RetryClient` of AI Access keeps this rule: any other request than a GET is repeated only after 408, 429, 500, 503 or a connection that was not established.
 - **The cost of a call** comes from a price list kept here (AI Access knows no prices) and is reported together with the sum for the server process; there is no budget.
-- **A call costs money**, so the instructions of the server and the descriptions of the tools say it runs only with the explicit consent of the user.
+- **Generating costs money**, live or in a batch, so the instructions of the server and the descriptions of the tools say it runs only with the explicit consent of the user. Collecting or listing batches costs nothing and needs none.

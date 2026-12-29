@@ -128,7 +128,7 @@ generate_text: Ask Another Model
 | `effort`          | How hard the model thinks: `none`, `low`, `medium`, `high` |
 | `maxOutputTokens` | Limit of the answer, thinking included, 65 536 by default |
 | `files`           | Paths of texts, images or PDFs for this call |
-| `context`         | Paths of texts shared by a batch of calls |
+| `context`         | Paths of texts shared by a series of calls |
 | `responseSchema`  | JSON Schema the answer must follow |
 | `outputFile`      | A new file for the answer, which then does not come back to the assistant |
 | `conversation`    | The `conversation` of an earlier result, to continue it |
@@ -159,7 +159,7 @@ prompt can refer to it:
 Images and PDFs go as attachments. The content never passes through the assistant, which matters when the
 files have hundreds of kilobytes: the assistant's context stays free and you do not pay for the text twice.
 
-`context` is meant for a batch of calls that share a large input, say the finished pages of a manual while
+`context` is meant for a series of calls that share a large input, say the finished pages of a manual while
 the next one is being rewritten. With Gemini the server stores it together with the instructions in an
 explicit cache, and every later call with the same model, instructions and context reads it at a tenth of
 the input price. The result says whether the cache was `created` or `reused` and how many tokens came from it.
@@ -247,8 +247,9 @@ What It Guards You Against
 A model that hands work over to another one spends real money, and it does so from a conversation that may
 contain text from the web or from e-mails. The server is built for that:
 
-- **It asks for consent.** Its instructions and the descriptions of the tools tell the assistant that every
-  call costs money and runs only with your explicit consent, and that only you judge the quality of an image.
+- **It asks for consent.** Its instructions and the descriptions of the tools tell the assistant that
+  generating costs money and runs only with your explicit consent, and that only you judge the quality of
+  an image. Collecting or listing batches costs nothing.
 - **It never pays twice for one answer.** A request that may have reached the provider is not repeated after
   a timeout or a lost connection, nor after a 502 or 504 from a gateway; only a refused one is.
 - **It never overwrites a file.** The output name is claimed before the paid call, so two assistants working

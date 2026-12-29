@@ -26,7 +26,7 @@ final readonly class TextTools
 	 * Ask another AI model for a text. Every call costs money: make it only with the explicit consent of the user.
 	 * The server reads `files` and `context` itself. Each text file reaches the model as
 	 * <file path="PATH AS GIVEN">, the content unchanged, </file>, in the given order, so the prompt can name it.
-	 * `context` is shared by the calls of a batch: with Gemini it is stored together with the instructions in a cache,
+	 * `context` is shared by a series of calls: with Gemini it is stored together with the instructions in a cache,
 	 * which later calls with the same model, instructions and context reuse; another content replaces the cache.
 	 * The result has `conversation` to continue with; a continuation keeps the cache, schema, model and effort,
 	 * so send only the prompt and optionally files. `problem` reports an unfinished answer, a mismatch with the schema or a failed write.
@@ -37,7 +37,7 @@ final readonly class TextTools
 	 * @param ?string $effort  How hard the model thinks
 	 * @param ?int $maxOutputTokens  Limit of the answer, thinking included (default: 65536)
 	 * @param string[] $files  Absolute paths of texts, images or PDFs for this call
-	 * @param string[] $context  Absolute paths of text files shared by the calls of a batch
+	 * @param string[] $context  Absolute paths of text files shared by a series of calls
 	 * @param ?array<string, mixed> $responseSchema  JSON Schema of the answer
 	 * @param ?string $outputFile  Absolute path of a new file for the answer, which then does not come back in the result
 	 * @param ?string $conversation  The `conversation` of an earlier result, to continue it

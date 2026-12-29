@@ -7,7 +7,7 @@ use AIAccess\Provider\Gemini;
 
 
 /**
- * Keeps one explicit cache of Gemini, the context and the instructions of the current batch of calls.
+ * Keeps one explicit cache of Gemini, the context and the instructions of the current series of calls.
  * A cache for other content replaces it, and a cache about to expire is made anew.
  */
 final class ContextCache

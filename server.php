@@ -115,7 +115,8 @@ if (!$toolFiles) {
 
 $instructions = implode("\n\n", [
 	'AI Access MCP server: hands work over to other AI models.',
-	"COST: every tool call is charged to the user's account. Make a call only with the explicit consent of the user.",
+	"COST: generating and submitting are charged to the user's account. Make such a call only with the explicit consent "
+	. 'of the user. Collecting or listing batches costs nothing.',
 	...$toolInstructions,
 	'Files are read and written only under the roots configured on the server; a refusal names them. '
 	. 'Call the tools one at a time, a call can take minutes.',
