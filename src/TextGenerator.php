@@ -40,7 +40,7 @@ final class TextGenerator
 	/** a batch runs on Gemini alone, whose jobs carry the usage of every answer and may share a cache */
 	private const BatchPrefix = 'gemini-';
 
-	/** the Batch API charges half of the live price, but for the tokens read from a cache */
+	/** the Batch API charges half of the live price */
 	private const BatchShare = 0.5;
 
 	/** days */
@@ -229,7 +229,7 @@ final class TextGenerator
 		}
 
 		$answers = self::readAnswers($job);
-		$saved = $failed = [];
+		$saved = $failed = $costs = [];
 		$tokens = ['input' => 0, 'cachedInput' => 0, 'output' => 0];
 		$model = preg_replace('~^models/~', '', (string) ($job->getRawResponse()['metadata']['model'] ?? $this->defaultModel));
 		foreach ($job->getResults() as $path => $result) {
@@ -246,8 +246,10 @@ final class TextGenerator
 				continue;
 			}
 			if (!$item['alreadySaved']) {
-				foreach (self::priceTokens($answer->getUsage(), $model) ?? [] as $kind => $count) {
-					$tokens[$kind] += $count;
+				$used = self::priceTokens($answer->getUsage(), $model);
+				$costs[] = $this->meter->record($model, $used, self::BatchShare)['cost'];
+				foreach ($tokens as $kind => $count) {
+					$tokens[$kind] = $count + ($used[$kind] ?? 0);
 				}
 			}
 			$problem = self::findFinishProblem($answer);
@@ -258,13 +260,12 @@ final class TextGenerator
 			ContextCache::discard($client, $cacheName);
 		}
 
-		$cached = $this->meter->record($model, ['cachedInput' => $tokens['cachedInput']])['cost'];
-		$rest = $this->meter->record($model, ['cachedInput' => 0] + $tokens, self::BatchShare)['cost'];
 		return $state + [
 			'texts' => $saved,
 			'failed' => $failed,
 			'usage' => $tokens,
-			'cost' => $cached === null || $rest === null ? null : round($cached + $rest, 6),
+			// unknown when the price of any answer is
+			'cost' => in_array(null, $costs, true) ? null : round(array_sum($costs), 6),
 			'sessionCost' => $this->meter->getTotal(),
 		];
 	}
@@ -582,7 +583,8 @@ final class TextGenerator
 
 
 	/**
-	 * Both providers count cached tokens into the input; only Gemini leaves the reasoning out of the output.
+	 * Both providers count the tokens read from a cache and written to it into the input; only Gemini leaves
+	 * the reasoning out of the output.
 	 * @return ?array<string, int>
 	 */
 	private static function priceTokens(?Usage $usage, string $model): ?array
@@ -590,8 +592,9 @@ final class TextGenerator
 		return $usage === null
 			? null
 			: [
-				'input' => max(0, (int) $usage->inputTokens - (int) $usage->cacheReadTokens),
+				'input' => max(0, (int) $usage->inputTokens - (int) $usage->cacheReadTokens - (int) $usage->cacheWriteTokens),
 				'cachedInput' => (int) $usage->cacheReadTokens,
+				'cacheWrite' => (int) $usage->cacheWriteTokens,
 				'output' => (int) $usage->outputTokens + (str_starts_with($model, 'gemini-') ? (int) $usage->reasoningTokens : 0),
 			];
 	}

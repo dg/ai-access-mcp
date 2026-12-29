@@ -30,6 +30,24 @@ test('the costs add up, unknown ones are left out', function () use ($prices) {
 });
 
 
+test('a request with a long input costs more, its cached tokens count too', function () {
+	$meter = new CostMeter(['model' => [
+		['input' => 1.0, 'cachedInput' => 0.1, 'cacheWrite' => 1.25, 'output' => 10.0, 'cacheStorageHour' => 1.0, 'long' => 1_000_000],
+	]]);
+	$tokens = ['input' => 200_000, 'cachedInput' => 400_000, 'cacheWrite' => 400_000, 'output' => 100_000];
+	Assert::same(1.74, $meter->record('model', $tokens)['cost']); // 0.2 + 0.04 + 0.5 + 1
+	Assert::same(2.980002, $meter->record('model', ['input' => 200_001] + $tokens)['cost']); // 2 * 0.74 + 1.5 * 1
+	Assert::same(2.0, $meter->estimate('model', ['cacheStorageHour' => 2_000_000]));
+});
+
+
+test('the share does not apply to the tokens read from a cache', function () {
+	$meter = new CostMeter(['model' => [['input' => 1.0, 'cachedInput' => 0.1, 'output' => 10.0]]]);
+	$tokens = ['input' => 1_000_000, 'cachedInput' => 1_000_000, 'output' => 1_000_000];
+	Assert::same(5.6, $meter->record('model', $tokens, 0.5)['cost']);
+});
+
+
 test('the first period that has not passed applies', function () use ($prices) {
 	Assert::same(1.0, new CostMeter($prices, '2026-12-31')->record('dated', ['input' => 1_000_000])['cost']);
 	Assert::same(2.0, new CostMeter($prices, '2027-01-01')->record('dated', ['input' => 1_000_000])['cost']);

@@ -25,7 +25,10 @@ function createTextGenerator(FakeHttp $http, string $dir, int $ttl = 3600): Text
 			'gpt-' => static fn() => new OpenAI\Client('key', $http),
 		],
 		new Sandbox(["$dir/in"], ["$dir/out"]),
-		new CostMeter(['gemini-x' => [['input' => 1.0, 'cachedInput' => 0.1, 'output' => 10.0, 'cacheStorageHour' => 2.0]]]),
+		new CostMeter([
+			'gemini-x' => [['input' => 1.0, 'cachedInput' => 0.1, 'output' => 10.0, 'cacheStorageHour' => 2.0]],
+			'gpt-x' => [['input' => 1.0, 'cachedInput' => 0.1, 'cacheWrite' => 1.25, 'output' => 10.0]],
+		]),
 		new ContextCache($ttl),
 		'gemini-x',
 	);
@@ -72,6 +75,24 @@ test('a plain call returns the text, usage and cost', function () use ($dir) {
 	Assert::contains('models/gemini-x:generateContent', $http->requests[0]['url']);
 	Assert::same('Be brief', $payload['systemInstruction']['parts'][0]['text']);
 	Assert::same(65536, $payload['generationConfig']['maxOutputTokens']);
+});
+
+
+test('GPT charges the tokens written to its cache at their own price, the reasoning is in the output', function () use ($dir) {
+	$http = new FakeHttp([new Http\Response(200, [], [
+		'status' => 'completed',
+		'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => 'hello']]]],
+		'usage' => [
+			'input_tokens' => 100,
+			'input_tokens_details' => ['cached_tokens' => 20, 'cache_write_tokens' => 40],
+			'output_tokens' => 10,
+			'output_tokens_details' => ['reasoning_tokens' => 5],
+		],
+	])]);
+	$result = createTextGenerator($http, $dir)->generate('Say hello', model: 'gpt-x');
+
+	Assert::same('hello', $result['text']);
+	Assert::same(0.000192, $result['cost']); // 40 * 1 + 20 * 0.1 + 40 * 1.25 + 10 * 10
 });
 
 

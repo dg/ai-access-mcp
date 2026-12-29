@@ -27,7 +27,7 @@ function createBatchGenerator(FakeHttp $http, string $dir): TextGenerator
 			'gpt-' => static fn() => new OpenAI\Client('key', $http),
 		],
 		new Sandbox(["$dir/in"], ["$dir/out"]),
-		new CostMeter(['gemini-x' => [['input' => 1.0, 'cachedInput' => 0.1, 'output' => 10.0]]]),
+		new CostMeter(['gemini-x' => [['input' => 1.0, 'cachedInput' => 0.1, 'output' => 10.0, 'long' => 2000]]]),
 		new ContextCache,
 		'gemini-x',
 	);
@@ -231,8 +231,10 @@ test('a finished batch saves its answers, prices them, reports the failed ones a
 		['outputFile' => "$dir/out/c.txt", 'error' => 'No content in the response, finish reason SAFETY.'],
 		['outputFile' => "$dir/out/d.txt", 'error' => 'Internal error'],
 	], $result['failed']);
-	// tokens from the cache cost in full, the rest half: 2000 * 0.1 + (200 * 1 + 20 * 10) / 2
+	// tokens from the cache cost in full, the rest half: 2000 * 0.1 + (200 * 1 + 20 * 10) / 2;
+	// the answers are priced one by one, together they would make a long request
 	Assert::same(0.0004, $result['cost']);
+	Assert::same(['input' => 200, 'cachedInput' => 2000, 'output' => 20], $result['usage']);
 	Assert::contains('cachedContents/c', $http->requests[1]['url']);
 
 	// collecting again saves nothing twice and costs nothing

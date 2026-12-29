@@ -10,6 +10,12 @@ use Nette\Neon\Neon;
  */
 final class CostMeter
 {
+	/** how many times more the input costs when it has more tokens than the `long` of the model, with all providers */
+	private const LongInputRate = 2.0;
+
+	/** the same for the output of such a request */
+	private const LongOutputRate = 1.5;
+
 	private float $total = 0.0;
 
 
@@ -28,14 +34,14 @@ final class CostMeter
 
 
 	/**
+	 * Prices one request, its size may decide the price.
 	 * @param  ?array<string, int>  $tokens  kind of tokens => count, null when the provider reported none
-	 * @param  float  $share  part of the listed price actually charged, such as half for a batch
+	 * @param  float  $share  part of the listed price actually charged, such as half for a batch; reading a cache costs in full
 	 * @return array{cost: ?float, sessionCost: float}
 	 */
 	public function record(string $model, ?array $tokens, float $share = 1.0): array
 	{
-		$cost = $tokens === null ? null : $this->calculate($model, $tokens);
-		$cost = $cost === null ? null : round($cost * $share, 6);
+		$cost = $tokens === null ? null : $this->calculate($model, $tokens, $share);
 		$this->total += $cost ?? 0.0;
 		return ['cost' => $cost, 'sessionCost' => $this->getTotal()];
 	}
@@ -60,20 +66,27 @@ final class CostMeter
 	/**
 	 * @param  array<string, int>  $tokens
 	 */
-	private function calculate(string $model, array $tokens): ?float
+	private function calculate(string $model, array $tokens, float $share = 1.0): ?float
 	{
 		$prices = $this->findPrices($model);
 		if ($prices === null) {
 			return null;
 		}
 
+		$input = ($tokens['input'] ?? 0) + ($tokens['cachedInput'] ?? 0) + ($tokens['cacheWrite'] ?? 0);
+		[$inputRate, $outputRate] = isset($prices['long']) && $input > $prices['long']
+			? [self::LongInputRate, self::LongOutputRate]
+			: [1.0, 1.0];
 		$sum = 0.0;
 		foreach ($tokens as $kind => $count) {
 			if ($count > 0) {
 				if (!isset($prices[$kind])) {
 					return null;
 				}
-				$sum += $count * (float) $prices[$kind];
+				$sum += $count
+					* (float) $prices[$kind]
+					* ($kind === 'output' ? $outputRate : $inputRate)
+					* ($kind === 'cachedInput' ? 1.0 : $share);
 			}
 		}
 		return round($sum / 1_000_000, 6);

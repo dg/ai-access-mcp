@@ -1,8 +1,10 @@
 # USD per million tokens, per model; the first period whose `until` has not passed applies.
 # A model without a valid period reports its cost as unknown. Quote the dates, NEON would decode them.
+# A request with more input tokens than `long` costs twice as much for all its input, cached or not,
+# and 1.5 times as much for its output.
 #
 # https://developers.openai.com/api/docs/pricing and https://aistudio.google.com/docs/pricing,
-# checked 2026-11-10, Standard tier, prompts up to 200k tokens
+# checked 2026-11-10, Standard tier
 
 gpt-image-2:
 	- {inputText: 5.00, inputImage: 8.00, outputImage: 30.00}
@@ -29,35 +31,35 @@ chatgpt-image-latest:
 	- {inputText: 5.00, inputImage: 8.00, outputImage: 32.00, outputText: 10.00}
 
 gpt-6-astra:
-	- {input: 10.00, cachedInput: 1.00, output: 50.00}
+	- {input: 10.00, cachedInput: 1.00, cacheWrite: 12.50, output: 50.00, long: 272000}
 
 gpt-6.1-sol:
-	- {input: 2.00, cachedInput: 0.10, output: 10.00}
+	- {input: 2.00, cachedInput: 0.10, cacheWrite: 2.50, output: 10.00, long: 272000}
 
 gpt-6.1-terra:
-	- {input: 1.00, cachedInput: 0.05, output: 5.00}
+	- {input: 1.00, cachedInput: 0.05, cacheWrite: 1.25, output: 5.00, long: 272000}
 
 gpt-6-sol:
-	- {input: 2.00, cachedInput: 0.20, output: 10.00}
+	- {input: 2.00, cachedInput: 0.20, cacheWrite: 2.50, output: 10.00, long: 272000}
 
 gpt-6-luna:
-	- {input: 0.10, cachedInput: 0.01, output: 0.50}
+	- {input: 0.10, cachedInput: 0.01, cacheWrite: 0.125, output: 0.50, long: 272000}
 
 # a promotional price, the page does not say what follows it
 gpt-5.6-sol:
 	- {until: '2026-11-30', input: 4.00, cachedInput: 0.40, output: 20.00}
 
 gpt-5.6-terra:
-	- {input: 2.00, cachedInput: 0.20, output: 12.00}
+	- {input: 2.00, cachedInput: 0.20, cacheWrite: 2.50, output: 12.00, long: 272000}
 
 gpt-5.6-luna:
-	- {input: 0.20, cachedInput: 0.02, output: 1.20}
+	- {input: 0.20, cachedInput: 0.02, cacheWrite: 0.25, output: 1.20, long: 272000}
 
 gpt-5.5:
-	- {input: 5.00, cachedInput: 0.50, output: 30.00}
+	- {input: 5.00, cachedInput: 0.50, output: 30.00, long: 272000}
 
 gpt-5.4:
-	- {input: 2.50, cachedInput: 0.25, output: 15.00}
+	- {input: 2.50, cachedInput: 0.25, output: 15.00, long: 272000}
 
 gpt-5.4-mini:
 	- {input: 0.75, cachedInput: 0.075, output: 4.50}
@@ -85,4 +87,4 @@ gemini-3.1-flash-lite:
 	- {input: 0.25, cachedInput: 0.025, output: 1.50, cacheStorageHour: 1.00}
 
 gemini-3.1-pro-preview:
-	- {input: 2.00, cachedInput: 0.20, output: 12.00, cacheStorageHour: 4.50}
+	- {input: 2.00, cachedInput: 0.20, output: 12.00, cacheStorageHour: 4.50, long: 200000}

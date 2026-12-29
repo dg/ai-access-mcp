@@ -270,9 +270,9 @@ Cost
 
 Every text and image comes with `cost`, its price in USD, and `sessionCost`, the sum since the server started.
 What goes in a batch costs half, and the cost is known once the batch is collected. The prices come from
-`prices.neon` in the package, which knows the models in use today and the dates their prices change; a model
-missing there reports the cost as `null`. The storage of a Gemini cache is paid by the hour and the result of
-a call reports it separately as `storageCostPerHour`.
+`prices.neon` in the package, which knows the models in use today, the dates their prices change and the
+higher price of a very long request; a model missing there reports the cost as `null`. The storage of
+a Gemini cache is paid by the hour and the result of a call reports it separately as `storageCostPerHour`.
 
  <!---->
 
