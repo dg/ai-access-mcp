@@ -63,6 +63,13 @@ or both.
 
  <!---->
 
+Supported Versions
+==================
+
+Version **1.1** is supported. Version 1.0 has reached its end of support and receives no further fixes.
+
+ <!---->
+
 Configuration
 =============
 
