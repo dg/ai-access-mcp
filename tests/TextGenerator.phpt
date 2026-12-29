@@ -179,6 +179,30 @@ test('an answer outside the schema is reported', function () use ($dir) {
 });
 
 
+test('empty objects of a schema survive its decoding to arrays', function () use ($dir) {
+	$json = '{"type":"object","properties":{"any":{},"items":{"type":"array","items":{}},"choice":{"anyOf":[{},{"enum":[]}]},'
+		. '"none":{"type":"object","properties":{},"required":[]}},"required":[],"additionalProperties":{},"$defs":{}}';
+	$http = new FakeHttp([answer('{"any": 1, "items": [1, "a"], "none": {}, "more": true}')]);
+	$result = createTextGenerator($http, $dir)->generate('x', responseSchema: json_decode($json, associative: true));
+
+	Assert::false(isset($result['problem']), 'valid');
+	Assert::same($json, json_encode($http->requests[0]['payload']['generationConfig']['responseJsonSchema']));
+});
+
+
+test('a paid answer is in its file even when the check of its schema ends the process', function () use ($dir) {
+	$process = proc_open(
+		[PHP_BINARY, '-d', 'memory_limit=32M', __DIR__ . '/fixtures/endlessSchema.php', "$dir/out/endless.json"],
+		[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+		$pipes,
+	);
+	Assert::type('resource', $process);
+	stream_get_contents($pipes[1]);
+	Assert::same(255, proc_close($process));
+	Assert::same('{"a": 1}', file_get_contents("$dir/out/endless.json"));
+});
+
+
 test('the context goes to a cache together with the instructions and is reused', function () use ($dir) {
 	$http = new FakeHttp([
 		cacheCreated('cachedContents/1'),

@@ -370,7 +370,7 @@ final class TextGenerator
 			$chat->setEffort(Effort::from($effort));
 		}
 		if ($schema !== null) {
-			$chat->setResponseSchema($schema);
+			$chat->setResponseSchema(self::restoreObjects($schema));
 		}
 
 		if ($cacheName !== null && $chat instanceof Gemini\Chat) { // the API refuses instructions beside a cache, they are stored in it
@@ -444,7 +444,7 @@ final class TextGenerator
 		$text = $response->getText();
 		$usage = $response->getUsage();
 		$model = $state['model'];
-		$problems = array_filter([self::findFinishProblem($response), self::findSchemaProblem($text, $state['schema'])]);
+		$problems = [self::findFinishProblem($response)];
 
 		$result = ['model' => $model, 'conversation' => $id, 'finishReason' => $response->getRawFinishReason()];
 		if ($output === null) {
@@ -463,7 +463,9 @@ final class TextGenerator
 		if ($cacheInfo !== null) {
 			$result['cache'] = $this->describeCache($model, $cacheInfo, $usage);
 		}
-		if ($problems) {
+		// a schema that refers to itself exhausts the memory, so the paid answer must be in its file by now
+		$problems[] = self::findSchemaProblem($text, $state['schema']);
+		if ($problems = array_filter($problems)) {
 			$result['problem'] = implode(' ', $problems);
 		}
 
@@ -618,11 +620,33 @@ final class TextGenerator
 		}
 
 		try {
-			$error = (new Validator)->validate($data, (object) json_decode((string) json_encode($schema)))->error();
+			$error = (new Validator)->validate($data, (object) json_decode((string) json_encode(self::restoreObjects($schema))))->error();
 		} catch (SchemaException $e) {
 			return 'The schema could not be checked: ' . $e->getMessage();
 		}
 		return $error === null ? null : "$subject does not match the schema: " . $error->message();
+	}
+
+
+	/**
+	 * Turns the empty arrays of a schema back into objects where `{}` belongs; the SDK decodes both to an array.
+	 * @param  mixed[]  $schema
+	 * @return mixed[]
+	 */
+	private static function restoreObjects(array $schema): array
+	{
+		$restore = static fn(mixed $value) => is_array($value) ? (self::restoreObjects($value) ?: new \stdClass) : $value;
+		foreach ($schema as $keyword => $value) {
+			$schema[$keyword] = match ($keyword) {
+				'properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'
+					=> array_map($restore, (array) $value) ?: new \stdClass,
+				'allOf', 'anyOf', 'oneOf', 'prefixItems' => array_map($restore, (array) $value),
+				'items', 'additionalProperties', 'contains', 'propertyNames', 'unevaluatedItems', 'unevaluatedProperties',
+				'not', 'if', 'then', 'else' => $restore($value),
+				default => $value,
+			};
+		}
+		return $schema;
 	}
 
 
