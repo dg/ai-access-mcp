@@ -4,6 +4,12 @@
 ini_set('display_errors', 'stderr');
 ini_set('serialize_precision', '-1');
 
+// a file takes four times its size before it is sent, the default limit would not do for the largest allowed one
+$memoryLimit = ini_parse_quantity((string) ini_get('memory_limit'));
+if ($memoryLimit > 0 && $memoryLimit < 2 ** 30) {
+	ini_set('memory_limit', '1G');
+}
+
 // Works both as a standalone clone (./vendor) and when installed as a dependency
 require is_file(__DIR__ . '/vendor/autoload.php')
 	? __DIR__ . '/vendor/autoload.php'

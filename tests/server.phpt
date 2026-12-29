@@ -13,9 +13,10 @@ require __DIR__ . '/bootstrap.php';
  * Runs the server with the given variables and returns its answers by request id and its stderr.
  * @param  array<string, string>  $env
  * @param  list<array<string, mixed>>  $requests
+ * @param  list<string>  $options  of PHP
  * @return array{array<int, array<string, mixed>>, string}
  */
-function runServer(array $env, array $requests = []): array
+function runServer(array $env, array $requests = [], array $options = []): array
 {
 	$inherited = array_filter(
 		getenv(),
@@ -23,11 +24,11 @@ function runServer(array $env, array $requests = []): array
 		ARRAY_FILTER_USE_KEY,
 	);
 	$process = proc_open(
-		[PHP_BINARY, __DIR__ . '/../server.php'],
+		[PHP_BINARY, ...$options, __DIR__ . '/../server.php'],
 		[['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
 		$pipes,
-		// no proxy listens there, so a call that was to be refused does not get out
-		env_vars: $env + ['https_proxy' => 'http://127.0.0.1:1'] + $inherited,
+		// curl does not know such a proxy, so no call gets out
+		env_vars: $env + ['https_proxy' => 'none://127.0.0.1'] + $inherited,
 	);
 	Assert::type('resource', $process);
 
@@ -144,6 +145,22 @@ test('the directory of a key file is denied even when the variable holds the key
 	);
 	Assert::true($answers[3]['result']['isError']);
 	Assert::match("Reading '%a%gemini.txt' is not allowed.%a%", $answers[3]['result']['content'][0]['text']);
+});
+
+
+test('the largest allowed file fits into the memory even with the default limit of PHP', function () use ($dir) {
+	file_put_contents("$dir/large.pdf", '%PDF-1.4');
+	new SplFileObject("$dir/large.pdf", 'r+')->ftruncate(50_000_000);
+	[$answers] = runServer(
+		['GEMINI_API_KEY' => 'fake-key', 'AI_ACCESS_READ_ROOTS' => $dir],
+		[['id' => 3, 'method' => 'tools/call', 'params' => [
+			'name' => 'generate_text',
+			'arguments' => ['prompt' => 'Hello', 'files' => ["$dir/large.pdf"]],
+		]]],
+		['-d', 'memory_limit=128M'],
+	);
+	Assert::match('cURL request failed: %a%', $answers[3]['result']['content'][0]['text'] ?? 'no answer');
+	unlink("$dir/large.pdf");
 });
 
 

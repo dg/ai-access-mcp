@@ -282,6 +282,7 @@ Limits
 - Text goes to Gemini and GPT, images to OpenAI. AI Access can talk to more providers, the server does not
   offer them yet.
 - Each client runs its own server process and calls the tools one at a time. A generation can take minutes.
+- A file sent to a model may have at most 50 MB.
 - Conversations and the Gemini cache live as long as the process. Deleting the cache when the client ends the
   server is only an attempt; what remains expires within an hour. The cache of a batch is separate and lives
   until the batch is collected, at most a day.
