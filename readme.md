@@ -207,7 +207,7 @@ generate_image: Generate an Image
 | `referenceImages` | Images to edit or to work from, at most 16 |
 | `size`            | `WIDTHxHEIGHT`, for example `1536x1024` |
 | `quality`         | `low`, `medium` or `high`; the price grows with it |
-| `background`      | `transparent` or `opaque` |
+| `background`      | `transparent`, only with `.png` or `.webp`, or `opaque` |
 | `model`           | A model id starting with `gpt-image-` |
 
 Beside the image the server writes the prompt to a `.txt` file of the same name, so you always know what an

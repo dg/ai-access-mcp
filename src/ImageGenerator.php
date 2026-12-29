@@ -61,7 +61,7 @@ final readonly class ImageGenerator
 	): array
 	{
 		$model = $this->checkModel($model);
-		[$target, $promptTarget, $format] = $this->resolveOutput($path);
+		[$target, $promptTarget, $format] = $this->resolveOutput($path, $background);
 		$media = array_map(fn(string $reference) => Media::fromFile($this->sandbox->resolveReadable($reference)), $references);
 
 		$reserved = [];
@@ -122,7 +122,8 @@ final readonly class ImageGenerator
 		$client = ($this->clientFactory)();
 		$batches = $files = $media = [];
 		foreach ($images as $image) {
-			[$target, $promptTarget, $format] = $this->resolveOutput($image['path']);
+			$imageBackground = $image['background'] ?? $background;
+			[$target, $promptTarget, $format] = $this->resolveOutput($image['path'], $imageBackground);
 			foreach ([$target, $promptTarget] as $file) {
 				if (file_exists($file) || isset($files[$file])) {
 					throw new \InvalidArgumentException("File '$file' already exists or is named twice, choose another name.");
@@ -139,7 +140,7 @@ final readonly class ImageGenerator
 			$request = $batches[$kind]['batch']->addImageRequest($target, $prompt, $model)->setOptions(
 				size: $image['size'] ?? $size,
 				quality: $image['quality'] ?? $quality,
-				background: $image['background'] ?? $background,
+				background: $imageBackground,
 				format: $format,
 			);
 			foreach ($imageReferences as $reference) {
@@ -247,11 +248,14 @@ final readonly class ImageGenerator
 	/**
 	 * @return array{string, string, string}  the image, its prompt file and the format
 	 */
-	private function resolveOutput(string $path): array
+	private function resolveOutput(string $path, ?string $background): array
 	{
 		$extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
 		$format = self::Formats[$extension]
 			?? throw new \InvalidArgumentException("Path '$path' must end with one of: " . implode(', ', array_keys(self::Formats)) . '.');
+		if ($background === 'transparent' && $format === 'jpeg') {
+			throw new \InvalidArgumentException("JPEG has no transparent background, path '$path' must end with .png or .webp.");
+		}
 		$target = $this->sandbox->resolveWritable($path);
 		return [$target, substr($target, 0, -strlen($extension)) . 'txt', $format];
 	}

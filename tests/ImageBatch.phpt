@@ -145,6 +145,7 @@ test('refused before anything is sent', function () use ($dir) {
 		[[['path' => "$dir/output/taken.png", 'prompt' => 'x']], 'already exists'],
 		[[['path' => "$dir/output/twice.png", 'prompt' => 'x'], ['path' => "$dir/output/twice.png", 'prompt' => 'y']], 'named twice'],
 		[[['path' => "$dir/output/image.gif", 'prompt' => 'x']], 'must end with'],
+		[[['path' => "$dir/output/image.jpeg", 'prompt' => 'x', 'background' => 'transparent']], 'JPEG has no transparent background'],
 		[[['path' => "$dir/input/image.png", 'prompt' => 'x']], ''],
 		[[], 'No images'],
 	];

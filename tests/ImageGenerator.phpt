@@ -113,6 +113,11 @@ test('refused before the paid call', function () use ($dir, $png) {
 		InvalidArgumentException::class,
 		'%a%must end with one of: png, jpg, jpeg, webp.',
 	);
+	Assert::exception(
+		fn() => $generator->generate('x', "$dir/output/a.jpg", background: 'transparent'),
+		InvalidArgumentException::class,
+		"JPEG has no transparent background, path '$dir/output/a.jpg' must end with .png or .webp.",
+	);
 	Assert::exception(fn() => $generator->generate('x', "$dir/input/a.png"), InvalidArgumentException::class, '%a%not allowed%a%');
 	Assert::exception(
 		fn() => $generator->generate('x', "$dir/output/a.png", ["$dir/output/none.png"]),
