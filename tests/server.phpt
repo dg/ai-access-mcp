@@ -26,7 +26,8 @@ function runServer(array $env, array $requests = []): array
 		[PHP_BINARY, __DIR__ . '/../server.php'],
 		[['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
 		$pipes,
-		env_vars: $env + $inherited,
+		// no proxy listens there, so a call that was to be refused does not get out
+		env_vars: $env + ['https_proxy' => 'http://127.0.0.1:1'] + $inherited,
 	);
 	Assert::type('resource', $process);
 
@@ -124,4 +125,26 @@ test('the directory of a key file is denied even when the variable holds the key
 	);
 	Assert::true($answers[3]['result']['isError']);
 	Assert::match("Reading '%a%gemini.txt' is not allowed.%a%", $answers[3]['result']['content'][0]['text']);
+});
+
+
+test('AI_ACCESS_DENIED takes names of files and paths', function () use ($dir) {
+	mkdir("$dir/private");
+	file_put_contents("$dir/private/a.txt", 'secret');
+	file_put_contents("$dir/b.token", 'secret');
+	$call = fn(int $id, string $file) => ['id' => $id, 'method' => 'tools/call', 'params' => [
+		'name' => 'generate_text',
+		'arguments' => ['prompt' => 'Hello', 'files' => [$file]],
+	]];
+	[$answers, $errors] = runServer(
+		[
+			'GEMINI_API_KEY' => 'fake-key',
+			'AI_ACCESS_READ_ROOTS' => $dir,
+			'AI_ACCESS_DENIED' => implode(PATH_SEPARATOR, ['*.token', "$dir/private", "$dir/missing"]),
+		],
+		[$call(3, "$dir/private/a.txt"), $call(4, "$dir/b.token")],
+	);
+	Assert::same("Reading '$dir/private/a.txt' is not allowed. The file may hold a secret.", $answers[3]['result']['content'][0]['text']);
+	Assert::same("Reading '$dir/b.token' is not allowed. The file may hold a secret.", $answers[4]['result']['content'][0]['text']);
+	Assert::same("[ai-access] WARNING: AI_ACCESS_DENIED names '$dir/missing', which does not exist.\n", $errors);
 });

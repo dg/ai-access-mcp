@@ -21,9 +21,13 @@ use Mcp\Server\Server;
 use Mcp\Server\Session\InMemorySessionStore;
 use Mcp\Server\Transport\StdioTransport;
 
-$parseRoots = static function (string $variable): array {
+$parseList = static fn(string $variable): array => array_filter(
+	array_map(trim(...), explode(PATH_SEPARATOR, (string) getenv($variable))),
+);
+
+$parseRoots = static function (string $variable) use ($parseList): array {
 	$roots = [];
-	foreach (array_filter(array_map(trim(...), explode(PATH_SEPARATOR, (string) getenv($variable)))) as $root) {
+	foreach ($parseList($variable) as $root) {
 		if (is_dir($root)) {
 			$roots[] = $root;
 		} else {
@@ -65,10 +69,24 @@ $geminiKey = $parseKey('GEMINI_API_KEY');
 $imageModel = trim((string) getenv('AI_ACCESS_IMAGE_MODEL')) ?: 'gpt-image-2.5-sunburst';
 $textModel = trim((string) getenv('AI_ACCESS_TEXT_MODEL')) ?: 'gemini-3.8-flash';
 
+$denied = array_map(dirname(...), $keyFiles);
+$deniedNames = [];
+foreach ($parseList('AI_ACCESS_DENIED') as $item) {
+	if (strpbrk($item, '/\\') === false) {
+		$deniedNames[] = $item;
+	} else {
+		$denied[] = $item;
+		if (!file_exists($item)) {
+			fwrite(STDERR, "[ai-access] WARNING: AI_ACCESS_DENIED names '$item', which does not exist.\n");
+		}
+	}
+}
+
 $sandbox = new Sandbox(
 	$parseRoots('AI_ACCESS_READ_ROOTS'),
 	$parseRoots('AI_ACCESS_WRITE_ROOTS'),
-	array_map(dirname(...), $keyFiles),
+	$denied,
+	$deniedNames,
 );
 
 $meter = CostMeter::fromFile(__DIR__ . '/prices.neon');

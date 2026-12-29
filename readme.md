@@ -77,6 +77,7 @@ the file holding each key, so it can be shared or committed.
 | `OPENAI_API_KEY`        | The OpenAI key itself, instead of the file |
 | `AI_ACCESS_READ_ROOTS`  | Directories the tools may read, separated by `;` on Windows and `:` elsewhere |
 | `AI_ACCESS_WRITE_ROOTS` | Directories the tools may write; they are readable as well |
+| `AI_ACCESS_DENIED`      | What the tools must not touch even there: names of files such as `*.token`, or paths; separated like the roots |
 | `AI_ACCESS_TEXT_MODEL`  | Default model of `generate_text`, `gemini-3.8-flash` when unset |
 | `AI_ACCESS_IMAGE_MODEL` | Default model of images, `gpt-image-2.5-sunburst` when unset |
 
@@ -255,9 +256,10 @@ contain text from the web or from e-mails. The server is built for that:
 - **It never overwrites a file.** The output name is claimed before the paid call, so two assistants working
   at once never write the same file and a taken name costs nothing. A result of a batch whose name was taken in
   the meantime is saved under a numbered name, because it is already paid.
-- **It reads and writes only where you allow.** Outside the roots nothing is touched, and the directory of a
-  key file and `.env` files are refused even inside them. Text answers are written only as `.txt`, `.md`,
-  `.json` and similar, never as a script.
+- **It reads and writes only where you allow.** Outside the roots nothing is touched, and what may hold a
+  secret is refused even inside them: the directory of a key file, `.env` files, `secrets.neon`,
+  `deployment.ini`, private keys and whatever you add in `AI_ACCESS_DENIED`. Text answers are written only as
+  `.txt`, `.md`, `.json` and similar, never as a script.
 
  <!---->
 

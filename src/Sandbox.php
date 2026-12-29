@@ -7,10 +7,15 @@ use const PHP_OS_FAMILY;
 
 /**
  * Decides which files the tools may read and write. A writable root is readable too. Denied paths
- * (key files and their directories) and `.env` files are refused under any root.
+ * (key files and their directories) and files named like a secret are refused under any root.
  */
 final readonly class Sandbox
 {
+	/** names under which secrets are usually kept */
+	private const SecretNames = [
+		'.env*', '*.env', 'secrets.neon', 'deployment.ini', '*.pem', '*.key', '*.p12', '*.pfx', 'id_rsa', 'id_ecdsa', 'id_ed25519',
+	];
+
 	/** bytes, a larger file would exhaust the memory of the process before a provider refused it */
 	private const MaxFileSize = 50_000_000;
 
@@ -23,17 +28,22 @@ final readonly class Sandbox
 	/** @var list<string> */
 	private array $denied;
 
+	/** @var list<string> */
+	private array $deniedNames;
+
 
 	/**
 	 * @param  list<string>  $readRoots  existing directories
 	 * @param  list<string>  $writeRoots  existing directories
 	 * @param  list<string>  $denied  files or directories that are never accessible
+	 * @param  list<string>  $deniedNames  names of files that are never accessible, with wildcards * and ?
 	 */
-	public function __construct(array $readRoots, array $writeRoots, array $denied = [])
+	public function __construct(array $readRoots, array $writeRoots, array $denied = [], array $deniedNames = [])
 	{
 		$this->writeRoots = array_map(self::resolveRoot(...), $writeRoots);
 		$this->readRoots = array_values(array_unique([...array_map(self::resolveRoot(...), $readRoots), ...$this->writeRoots]));
-		$this->denied = array_map(fn(string $path) => self::normalize(realpath($path) ?: $path), $denied);
+		$this->denied = array_map(fn(string $path) => strtolower(self::normalize(realpath($path) ?: $path)), $denied);
+		$this->deniedNames = array_map(strtolower(...), [...self::SecretNames, ...$deniedNames]);
 	}
 
 
@@ -51,7 +61,9 @@ final readonly class Sandbox
 		}
 
 		$real = strtr($real, '\\', '/');
-		if (!$this->isAllowed($real, $this->readRoots)) {
+		if ($this->isDenied($real) || $this->hasSecretName($path)) { // a link may lead to a file of an innocent name
+			throw new \InvalidArgumentException("Reading '$path' is not allowed. The file may hold a secret.");
+		} elseif (!self::isUnderRoot($real, $this->readRoots)) {
 			throw new \InvalidArgumentException("Reading '$path' is not allowed. " . self::describeRoots('readable', $this->readRoots));
 		} elseif (filesize($real) > self::MaxFileSize) {
 			throw new \InvalidArgumentException("File '$path' is larger than " . self::MaxFileSize / 1_000_000 . ' MB.');
@@ -80,7 +92,9 @@ final readonly class Sandbox
 		}
 		$resolved = rtrim(strtr((string) realpath($dir), '\\', '/'), '/') . '/' . implode('/', $missing);
 
-		if (!$this->isAllowed($resolved, $this->writeRoots)) {
+		if ($this->isDenied($resolved)) {
+			throw new \InvalidArgumentException("Writing '$path' is not allowed. The name or the directory is kept for secrets.");
+		} elseif (!self::isUnderRoot($resolved, $this->writeRoots)) {
 			throw new \InvalidArgumentException("Writing '$path' is not allowed. " . self::describeRoots('writable', $this->writeRoots));
 		}
 		return $resolved;
@@ -88,19 +102,28 @@ final readonly class Sandbox
 
 
 	/**
+	 * The case never matters here, a file system may ignore it on any platform.
+	 */
+	private function isDenied(string $path): bool
+	{
+		return $this->hasSecretName($path)
+			|| array_any($this->denied, fn($denied) => self::isWithin(strtolower($path), $denied));
+	}
+
+
+	private function hasSecretName(string $path): bool
+	{
+		$name = strtolower(basename($path));
+		return array_any($this->deniedNames, fn($pattern) => fnmatch($pattern, $name));
+	}
+
+
+	/**
 	 * @param  list<string>  $roots
 	 */
-	private function isAllowed(string $path, array $roots): bool
+	private static function isUnderRoot(string $path, array $roots): bool
 	{
 		$path = self::normalize($path);
-		if (str_starts_with(basename($path), '.env')) {
-			return false;
-		}
-		foreach ($this->denied as $denied) {
-			if (self::isWithin($path, $denied)) {
-				return false;
-			}
-		}
 		return array_any($roots, fn($root) => self::isWithin($path, self::normalize($root)));
 	}
 

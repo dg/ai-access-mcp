@@ -42,6 +42,34 @@ test('reading is refused outside the roots, in denied paths and for .env', funct
 });
 
 
+test('a file named like a secret is refused under any root, whatever the case', function () use ($dir) {
+	$sandbox = new Sandbox(["$dir/libs"], ["$dir/libs"], ["$dir/libs/PRIVATE"], ['*.token', 'Passwords.*']);
+	@mkdir("$dir/libs/private"); // @ may exist
+	$names = [
+		'.env.local', '.ENV', 'prod.env', 'secrets.neon', 'Secrets.neon', 'deployment.ini', 'server.pem', 'server.key', 'id_rsa',
+		'api.token', 'passwords.txt', 'private/notes.txt',
+	];
+	foreach ($names as $name) {
+		file_put_contents("$dir/libs/$name", 'secret');
+		Assert::exception(
+			fn() => $sandbox->resolveReadable("$dir/libs/$name"),
+			InvalidArgumentException::class,
+			"Reading '$dir/libs/$name' is not allowed. The file may hold a secret.",
+		);
+		Assert::exception(
+			fn() => $sandbox->resolveWritable("$dir/libs/$name"),
+			InvalidArgumentException::class,
+			"Writing '$dir/libs/$name' is not allowed. The name or the directory is kept for secrets.",
+		);
+	}
+
+	foreach (['environment.txt', 'secrets.md', 'keys.txt', 'privateer.txt'] as $name) {
+		file_put_contents("$dir/libs/$name", 'public');
+		Assert::same("$dir/libs/$name", $sandbox->resolveReadable("$dir/libs/$name"));
+	}
+});
+
+
 test('reading needs an existing file and an absolute path', function () use ($sandbox, $dir) {
 	Assert::exception(fn() => $sandbox->resolveReadable("$dir/libs/missing.php"), InvalidArgumentException::class, '%a%does not exist%a%');
 	Assert::exception(fn() => $sandbox->resolveReadable("$dir/libs"), InvalidArgumentException::class, '%a%does not exist%a%');
