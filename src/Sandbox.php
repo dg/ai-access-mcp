@@ -54,6 +54,8 @@ final readonly class Sandbox
 	{
 		if (!self::isAbsolute($path)) {
 			throw new \InvalidArgumentException("Path '$path' must be absolute.");
+		} elseif (self::isRemote($path) && !self::isUnderRoot($path, $this->readRoots)) {
+			throw new \InvalidArgumentException("Reading '$path' is not allowed. " . self::describeRoots('readable', $this->readRoots));
 		}
 		$real = realpath($path);
 		if ($real === false || !is_file($real)) {
@@ -82,6 +84,8 @@ final readonly class Sandbox
 			throw new \InvalidArgumentException("Path '$path' must be absolute.");
 		} elseif (array_intersect(explode('/', $path), ['.', '..'])) {
 			throw new \InvalidArgumentException("Path '$path' must not contain '.' or '..' segments.");
+		} elseif (self::isRemote($path) && !self::isUnderRoot($path, $this->writeRoots)) {
+			throw new \InvalidArgumentException("Writing '$path' is not allowed. " . self::describeRoots('writable', $this->writeRoots));
 		}
 
 		$missing = [basename($path)];
@@ -167,5 +171,15 @@ final readonly class Sandbox
 	private static function isAbsolute(string $path): bool
 	{
 		return (bool) preg_match('#^([a-z]:)?[/\\\]#i', $path);
+	}
+
+
+	/**
+	 * Windows logs in to the computer named by such a path as soon as anything asks about the file, so it must be
+	 * refused before that.
+	 */
+	private static function isRemote(string $path): bool
+	{
+		return (bool) preg_match('#^[/\\\]{2}#', $path);
 	}
 }

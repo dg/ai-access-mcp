@@ -107,6 +107,22 @@ test('writing is refused under a read root, outside the roots and with dot segme
 });
 
 
+test('a path of another computer is refused before it is looked for', function () use ($sandbox, $dir) {
+	foreach (['//127.0.0.1/share/missing.txt', '\\\127.0.0.1\share\missing.txt', '\/127.0.0.1/share/missing.txt'] as $path) {
+		Assert::exception(
+			fn() => $sandbox->resolveReadable($path),
+			InvalidArgumentException::class,
+			"Reading '$path' is not allowed. Readable roots: $dir/libs, $dir/keys, $dir/docs.",
+		);
+		Assert::exception(
+			fn() => $sandbox->resolveWritable($path),
+			InvalidArgumentException::class,
+			"Writing '%a%' is not allowed. Writable roots: $dir/docs.",
+		);
+	}
+});
+
+
 test('a root must be an existing directory', function () use ($dir) {
 	Assert::exception(
 		fn() => new Sandbox(["$dir/missing"], []),
