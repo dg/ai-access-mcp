@@ -46,7 +46,7 @@ final class TextGenerator
 	/** days */
 	private const ListedDays = 7;
 
-	/** @var array<string, array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cache: ?string}> */
+	/** @var array<string, array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cached: ?array{instructions: string, context: string}}> */
 	private array $conversations = [];
 
 
@@ -95,13 +95,14 @@ final class TextGenerator
 
 		$reserved = $outputPath === null ? null : ReservedFile::reserve($outputPath);
 		try {
-			$start = null;
 			if ($state === null) {
-				$start = $this->start($instructions, $model, $effort, $context, $responseSchema);
-				$state = $start['state'];
-				if ($start['prefix'] !== '') {
-					array_unshift($parts, $start['prefix']);
+				['state' => $state, 'prefix' => $prefix, 'cacheInfo' => $cacheInfo]
+					= $this->start($instructions, $model, $effort, $context, $responseSchema);
+				if ($prefix !== '') {
+					array_unshift($parts, $prefix);
 				}
+			} else {
+				$cacheInfo = $this->renewCache($state);
 			}
 
 			$state['chat']->setOptions(maxOutputTokens: $maxOutputTokens ?? self::DefaultMaxOutputTokens);
@@ -113,7 +114,7 @@ final class TextGenerator
 
 		$id = $conversation ?? bin2hex(random_bytes(6));
 		$this->remember($id, $state);
-		return $this->describe($response, $id, $state, $start['cacheInfo'] ?? null, $reserved);
+		return $this->describe($response, $id, $state, $cacheInfo, $reserved);
 	}
 
 
@@ -304,7 +305,7 @@ final class TextGenerator
 	/**
 	 * @param  list<string>  $context
 	 * @param  ?mixed[]  $schema
-	 * @return array{state: array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cache: ?string}, prefix: string, cacheInfo: ?array{name: ?string, status: string, error?: string}}
+	 * @return array{state: array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cached: ?array{instructions: string, context: string}}, prefix: string, cacheInfo: ?array{name: ?string, status: string, error?: string}}
 	 */
 	private function start(?string $instructions, ?string $model, ?string $effort, array $context, ?array $schema): array
 	{
@@ -319,10 +320,36 @@ final class TextGenerator
 
 		$cacheName = $cacheInfo['name'] ?? null;
 		return [
-			'state' => ['chat' => $chat, 'model' => $model, 'schema' => $schema, 'cache' => $cacheName],
+			'state' => [
+				'chat' => $chat,
+				'model' => $model,
+				'schema' => $schema,
+				'cached' => $cacheName === null ? null : ['instructions' => $instructions ?? '', 'context' => $contextText],
+			],
 			'prefix' => $this->configure($chat, $instructions, $effort, $schema, $contextText, $cacheName),
 			'cacheInfo' => $cacheInfo,
 		];
+	}
+
+
+	/**
+	 * Gives a conversation its cache back when another context has replaced it or when it has expired.
+	 * @param  array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cached: ?array{instructions: string, context: string}}  $state
+	 * @return ?array{name: ?string, status: string, error?: string}  null when the conversation has no cache
+	 */
+	private function renewCache(array $state): ?array
+	{
+		$client = $this->createClient($state['model']);
+		if ($state['cached'] === null || !$client instanceof Gemini\Client || !$state['chat'] instanceof Gemini\Chat) {
+			return null;
+		}
+
+		$cacheInfo = $this->cache->obtain($client, $state['model'], $state['cached']['instructions'], $state['cached']['context']);
+		if ($cacheInfo['name'] === null) {
+			throw new \RuntimeException('The context of the conversation could not be cached again: ' . ($cacheInfo['error'] ?? 'unknown error'));
+		}
+		$state['chat']->setCachedContent($cacheInfo['name']);
+		return $cacheInfo;
 	}
 
 
@@ -395,7 +422,7 @@ final class TextGenerator
 
 
 	/**
-	 * @param  array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cache: ?string}  $state
+	 * @param  array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cached: ?array{instructions: string, context: string}}  $state
 	 */
 	private function remember(string $id, array $state): void
 	{
@@ -408,7 +435,7 @@ final class TextGenerator
 
 
 	/**
-	 * @param  array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cache: ?string}  $state
+	 * @param  array{chat: Gemini\Chat|OpenAI\Chat, model: string, schema: ?mixed[], cached: ?array{instructions: string, context: string}}  $state
 	 * @param  ?array{name: ?string, status: string, error?: string}  $cacheInfo
 	 * @return array<string, mixed>
 	 */
@@ -433,8 +460,8 @@ final class TextGenerator
 			}
 		}
 
-		if ($state['cache'] !== null || $cacheInfo !== null) {
-			$result['cache'] = $this->describeCache($model, $cacheInfo ?? ['status' => 'reused'], $usage);
+		if ($cacheInfo !== null) {
+			$result['cache'] = $this->describeCache($model, $cacheInfo, $usage);
 		}
 		if ($problems) {
 			$result['problem'] = implode(' ', $problems);

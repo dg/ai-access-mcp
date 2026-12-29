@@ -164,8 +164,8 @@ files have hundreds of kilobytes: the assistant's context stays free and you do 
 the next one is being rewritten. With Gemini the server stores it together with the instructions in an
 explicit cache, and every later call with the same model, instructions and context reads it at a tenth of
 the input price. The result says whether the cache was `created` or `reused` and how many tokens came from it.
-Another context replaces the cache; when Gemini refuses to cache a content that is too short, the call goes
-on without it and the result says so.
+Another context replaces the cache, and a conversation that needs the replaced one gets it made again. When
+Gemini refuses to cache a content that is too short, the call goes on without it and the result says so.
 
  <!---->
 

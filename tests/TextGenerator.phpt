@@ -258,6 +258,63 @@ test('a conversation goes on with its cache, schema and history', function () us
 });
 
 
+test('a conversation gets its cache again when another context has replaced it', function () use ($dir) {
+	$http = new FakeHttp([
+		cacheCreated('cachedContents/1'),
+		answer('a'),
+		new Http\Response(200, [], []),
+		cacheCreated('cachedContents/2'),
+		answer('b'),
+		new Http\Response(200, [], []),
+		cacheCreated('cachedContents/3'),
+		answer('c'),
+	]);
+	$generator = createTextGenerator($http, $dir);
+	$first = $generator->generate('one', instructions: 'Rules', context: ["$dir/in/shared.texy"]);
+	$generator->generate('two', context: ["$dir/in/other.texy"]);
+	$result = $generator->generate('three', conversation: $first['conversation']);
+
+	Assert::same('created', $result['cache']['status']);
+	Assert::same(payloadOf($http, 0), payloadOf($http, 6));
+	Assert::same('cachedContents/3', payloadOf($http, 7)['cachedContent']);
+	Assert::count(3, payloadOf($http, 7)['contents']);
+});
+
+
+test('a conversation gets its cache again when the longest call could outlive it', function () use ($dir) {
+	$http = new FakeHttp([
+		cacheCreated('cachedContents/1'),
+		answer('a'),
+		new Http\Response(200, [], []),
+		cacheCreated('cachedContents/2'),
+		answer('b'),
+	]);
+	$generator = createTextGenerator($http, $dir, ttl: 1200);
+	$first = $generator->generate('one', context: ["$dir/in/shared.texy"]);
+	$generator->generate('two', conversation: $first['conversation']);
+	Assert::same('cachedContents/2', payloadOf($http, 4)['cachedContent']);
+});
+
+
+test('a conversation without its context is not asked', function () use ($dir) {
+	$http = new FakeHttp([
+		cacheCreated('cachedContents/1'),
+		answer('a'),
+		new Http\Response(200, [], []),
+		new Http\Response(429, [], ['error' => ['message' => 'No quota.']]),
+	]);
+	$generator = createTextGenerator($http, $dir, ttl: 1200);
+	$first = $generator->generate('one', context: ["$dir/in/shared.texy"]);
+	Assert::exception(
+		fn() => $generator->generate('two', outputFile: "$dir/out/two.md", conversation: $first['conversation']),
+		RuntimeException::class,
+		'The context of the conversation could not be cached again: No quota.',
+	);
+	Assert::count(4, $http->requests);
+	Assert::false(file_exists("$dir/out/two.md"));
+});
+
+
 test('a conversation cannot be changed and an unknown one is an error', function () use ($dir) {
 	$http = new FakeHttp([answer('a')]);
 	$generator = createTextGenerator($http, $dir);

@@ -18,8 +18,8 @@ final class ContextCache
 	/** seconds the provider keeps a cache of a batch job, which may take a day */
 	private const BatchTtl = 86400;
 
-	/** seconds before the expiry when a cache is no longer used, so it cannot vanish during a long call */
-	private const ExpiryMargin = 900;
+	/** seconds before the expiry when a cache is no longer used, as long as the longest call, so it cannot vanish during it */
+	private const ExpiryMargin = 1200;
 
 	/** @var ?array{key: string, name: string, client: Gemini\Client, createdAt: int} */
 	private ?array $current = null;
